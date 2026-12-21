@@ -57,6 +57,8 @@ The assistant runs Claude Code from the app. To turn it on for a container, put 
 `CLAUDE_CODE_OAUTH_TOKEN=<token>`, and run `chmod 600` on the file. The token must never enter the
 repository. Set `MAKEMYTAXES_CLAUDE_CODE` to the path of the Claude Code program on the host, in
 `deploy/.env` for the live container and in `deploy/.env.dev` for the dev container. Without the token or the program, the app works as before.
+Set `MAKEMYTAXES_ASSISTANT_EFFORT` in the same files to choose the effort level of Claude Code: `low`,
+`medium`, `high`, `xhigh` or `max`. The default is `medium`, and the app does not start with another value.
 
 Write the output of a long check to a file and read only the failures, so that the output stays
 out of the session. Or run a long check through the `marketplace-base:test-runner` agent, which

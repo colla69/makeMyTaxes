@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.support.ResourcePropertySource;
 
 /**
  * Runs small shell scripts in place of Claude Code, so the handling of the process is tested
@@ -114,12 +116,53 @@ class ClaudeCodeAssistantTest {
         "http://127.0.0.1:1/mcp");
   }
 
+  @Test
+  void theCommandHoldsTheEffortLevelOfTheSetting() throws IOException {
+    List<String> command = withScript("true", Duration.ofSeconds(1), "high").command(folder, null);
+
+    assertEquals("high", command.get(command.indexOf("--effort") + 1));
+    assertEquals(ClaudeCodeAssistant.MODEL, command.get(command.indexOf("--model") + 1));
+  }
+
+  @Test
+  void withoutASettingTheEffortLevelIsMedium() throws IOException {
+    StandardEnvironment environment = new StandardEnvironment();
+    environment
+        .getPropertySources()
+        .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+    environment
+        .getPropertySources()
+        .addLast(new ResourcePropertySource("classpath:application.properties"));
+
+    String effort = environment.getProperty("makemytaxes.assistant.effort");
+    List<String> command = withScript("true", Duration.ofSeconds(1), effort).command(folder, null);
+
+    assertEquals("medium", command.get(command.indexOf("--effort") + 1));
+  }
+
+  @Test
+  void aWrongEffortLevelStopsTheStartAndNamesTheAllowedLevels() {
+    IllegalArgumentException error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new ClaudeCodeAssistant(folder.resolve("claude").toString(), folder, "fast"));
+
+    assertEquals(
+        "makemytaxes.assistant.effort must be one of low, medium, high, xhigh, max, not \"fast\".",
+        error.getMessage());
+  }
+
   private ClaudeCodeAssistant withScript(String body, Duration timeout) throws IOException {
+    return withScript(body, timeout, "medium");
+  }
+
+  private ClaudeCodeAssistant withScript(String body, Duration timeout, String effort)
+      throws IOException {
     Path script = folder.resolve("claude");
     Files.writeString(script, "#!/bin/sh\n" + body + "\n");
     assertTrue(script.toFile().setExecutable(true));
     return new ClaudeCodeAssistant(
-        new ClaudeCodeAssistant.Settings(script.toString(), folder.resolve("config"), timeout),
+        new ClaudeCodeAssistant.Settings(script.toString(), folder.resolve("config"), timeout, effort),
         Map.of(ClaudeCodeAssistant.TOKEN_VARIABLE, "made-up-token", "PATH", "/usr/bin:/bin"),
         ProcessBuilder::start);
   }

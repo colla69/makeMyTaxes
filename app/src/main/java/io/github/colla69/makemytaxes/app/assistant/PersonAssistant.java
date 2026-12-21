@@ -4,6 +4,7 @@ import io.github.colla69.makemytaxes.app.storage.ChatStore.Message;
 import io.github.colla69.makemytaxes.app.storage.HouseholdStore;
 import io.github.colla69.makemytaxes.core.expense.ReceiptFields;
 import java.util.List;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 
 /**
@@ -45,8 +46,26 @@ public class PersonAssistant {
    * and the answer join the conversation only if the assistant answers.
    */
   public String askAboutReturn(long returnId, String question) throws AssistantException {
+    return askAboutReturn(returnId, question, Assistant.Progress.NONE);
+  }
+
+  /**
+   * The same as {@link #askAboutReturn(long, String)}, and the caller hears the answer while the
+   * assistant writes it. Only the complete answer joins the conversation.
+   *
+   * @param written hears each part of the text. The parts hold the answer, so it must not log them
+   * @param reading hears each source that the assistant reads, such as "liest § 32 EStG"
+   */
+  public String askAboutReturn(
+      long returnId, String question, Consumer<String> written, Consumer<String> reading)
+      throws AssistantException {
+    return askAboutReturn(returnId, question, progress(written, reading));
+  }
+
+  private String askAboutReturn(long returnId, String question, Assistant.Progress progress)
+      throws AssistantException {
     ReturnChat.Request request = chat.prepare(returnId, question);
-    String answer = ask(request);
+    String answer = ask(request, progress);
     chat.remember(request, answer);
     return answer;
   }
@@ -56,7 +75,28 @@ public class PersonAssistant {
    * answer join the conversation.
    */
   public String walkThroughReturn(long returnId) throws AssistantException {
-    return askAboutReturn(returnId, ReturnChat.WALKTHROUGH);
+    return askAboutReturn(returnId, ReturnChat.WALKTHROUGH, Assistant.Progress.NONE);
+  }
+
+  /** The walkthrough, and the caller hears the answer as in {@link #askAboutReturn}. */
+  public String walkThroughReturn(
+      long returnId, Consumer<String> written, Consumer<String> reading)
+      throws AssistantException {
+    return askAboutReturn(returnId, ReturnChat.WALKTHROUGH, written, reading);
+  }
+
+  private static Assistant.Progress progress(Consumer<String> written, Consumer<String> reading) {
+    return new Assistant.Progress() {
+      @Override
+      public void written(String part) {
+        written.accept(part);
+      }
+
+      @Override
+      public void reading(String source) {
+        reading.accept(source);
+      }
+    };
   }
 
   /**
@@ -65,7 +105,7 @@ public class PersonAssistant {
    */
   public List<Advice.Tip> adviseOnReturn(long returnId) throws AssistantException {
     ReturnChat.Request request = chat.prepare(returnId, Advice.QUESTION);
-    List<Advice.Tip> tips = Advice.tips(ask(request));
+    List<Advice.Tip> tips = Advice.tips(ask(request, Assistant.Progress.NONE));
     chat.remember(request.withQuestion(Advice.LABEL), Advice.text(tips));
     return tips;
   }
@@ -92,7 +132,8 @@ public class PersonAssistant {
     }
   }
 
-  private String ask(ReturnChat.Request request) throws AssistantException {
+  private String ask(ReturnChat.Request request, Assistant.Progress progress)
+      throws AssistantException {
     long personId =
         household
             .personOf(request.returnId())
@@ -100,7 +141,7 @@ public class PersonAssistant {
     DocumentAccess access = chat.openDocuments(request);
     try {
       checkOn(personId);
-      return assistant.ask(request.prompt(), access);
+      return assistant.ask(request.prompt(), access, progress);
     } finally {
       chat.closeDocuments(access);
     }

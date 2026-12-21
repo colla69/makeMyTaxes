@@ -8,10 +8,12 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 
 /**
  * The chat panel beside the tabs of a return. The nav template asks it for the panel, and htmx
@@ -68,6 +70,29 @@ public class AssistantController {
     return conversation(returnId, model);
   }
 
+  /**
+   * The same question as {@link #ask}, for the script of the panel: the answer comes as a stream of
+   * JSON lines while the assistant writes it. The last line says {@code done} or holds the error,
+   * and the script then asks for the conversation.
+   */
+  @PostMapping(value = "/returns/{returnId}/assistant/stream", produces = AnswerLines.MEDIA_TYPE)
+  ResponseBodyEmitter askWhileWritten(@PathVariable long returnId, @RequestParam String question) {
+    checkOn(returnId);
+    String text = question.strip();
+    if (text.isEmpty()) {
+      return AnswerLines.failed("Bitte eine Frage eingeben.");
+    }
+    return AnswerLines.start(
+        lines -> assistant.askAboutReturn(returnId, text, lines::written, lines::reading));
+  }
+
+  /** The conversation of the panel, which the script asks for after an answer. */
+  @GetMapping("/returns/{returnId}/assistant")
+  String showConversation(@PathVariable long returnId, Model model) {
+    checkOn(returnId);
+    return conversation(returnId, model);
+  }
+
   /** The assistant goes through the whole return step by step, in the chat panel. */
   @PostMapping("/returns/{returnId}/assistant/walkthrough")
   String walkThrough(@PathVariable long returnId, Model model) {
@@ -80,6 +105,16 @@ public class AssistantController {
       model.addAttribute("error", "Der Assistent hat nicht geantwortet.");
     }
     return conversation(returnId, model);
+  }
+
+  /** The walkthrough, as a stream like {@link #askWhileWritten}. */
+  @PostMapping(
+      value = "/returns/{returnId}/assistant/walkthrough/stream",
+      produces = AnswerLines.MEDIA_TYPE)
+  ResponseBodyEmitter walkThroughWhileWritten(@PathVariable long returnId) {
+    checkOn(returnId);
+    return AnswerLines.start(
+        lines -> assistant.walkThroughReturn(returnId, lines::written, lines::reading));
   }
 
   /** True if the review page offers the check by the assistant. */

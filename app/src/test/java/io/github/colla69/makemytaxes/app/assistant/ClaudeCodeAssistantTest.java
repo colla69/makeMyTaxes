@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,18 +23,87 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ClaudeCodeAssistantTest {
 
+  /** The result line of the stream. The argument of printf is the answer. */
+  private static final String RESULT =
+      "printf '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"%s\"}\\n' ";
+
   @TempDir Path folder;
+
+  /**
+   * A made-up stream in the shape that Claude Code writes: a text, a call of a law tool, the
+   * answer in two parts and the result line, with lines that the panel does not need in between.
+   */
+  @Test
+  void theStreamGivesTheTextPartsInOrderTheToolCallAndTheCompleteAnswer() throws Exception {
+    Path stream = Path.of(getClass().getResource("/assistant/made-up-stream.jsonl").toURI());
+    ClaudeCodeAssistant assistant =
+        withScript("cat > /dev/null; cat '" + stream + "'", Duration.ofSeconds(10));
+    List<String> heard = new ArrayList<>();
+
+    String answer =
+        assistant.ask(
+            "Made-up question",
+            null,
+            new Assistant.Progress() {
+              @Override
+              public void written(String part) {
+                heard.add("text: " + part);
+              }
+
+              @Override
+              public void reading(String source) {
+                heard.add("reading: " + source);
+              }
+            });
+
+    assertEquals(
+        List.of(
+            "text: Ich lese ",
+            "text: die Vorschrift.",
+            "reading: liest § 32 EStG",
+            "text: Made-up answer",
+            "text:  in two parts."),
+        heard);
+    assertEquals("Made-up answer in two parts.", answer);
+  }
+
+  @Test
+  void aResultWithAnErrorGivesNoAnswer() throws IOException {
+    ClaudeCodeAssistant assistant =
+        withScript(
+            "cat > /dev/null; echo '{\"type\":\"result\",\"subtype\":\"error_max_turns\",\"is_error\":true}'",
+            Duration.ofSeconds(10));
+
+    assertThrows(AssistantException.class, () -> assistant.ask("Made-up question"));
+  }
+
+  @Test
+  void aStreamWithoutAResultGivesNoAnswer() throws IOException {
+    ClaudeCodeAssistant assistant =
+        withScript("cat > /dev/null; echo 'Made-up line that is no JSON'", Duration.ofSeconds(10));
+
+    assertThrows(AssistantException.class, () -> assistant.ask("Made-up question"));
+  }
+
+  @Test
+  void claudeCodeWritesItsOutputAsAStreamWithPartialMessages() throws IOException {
+    List<String> command = withScript("true", Duration.ofSeconds(1)).command(folder, null);
+
+    assertEquals("stream-json", command.get(command.indexOf("--output-format") + 1));
+    assertTrue(command.contains("--verbose"), "print mode needs it for stream-json");
+    assertTrue(command.contains("--include-partial-messages"));
+  }
 
   @Test
   void theAnswerIsWhatTheProcessWrites() throws Exception {
-    ClaudeCodeAssistant assistant = withScript("cat", Duration.ofSeconds(10));
+    ClaudeCodeAssistant assistant = withScript(RESULT + "\"$(cat)\"", Duration.ofSeconds(10));
 
     assertEquals("Made-up question", assistant.ask("Made-up question\n"));
   }
 
   @Test
   void aLongPromptReachesTheProcessWhole() throws Exception {
-    ClaudeCodeAssistant assistant = withScript("wc -c", Duration.ofSeconds(10));
+    ClaudeCodeAssistant assistant = withScript(RESULT + "\"$(wc -c)\"", Duration.ofSeconds(10));
     String prompt = "x".repeat(1_000_000);
 
     assertEquals("1000000", assistant.ask(prompt));
@@ -103,7 +173,7 @@ class ClaudeCodeAssistantTest {
 
     assertEquals(
         question.resolve("documents").toRealPath().toString(),
-        withScript("cat > /dev/null; pwd -P", Duration.ofSeconds(10)).ask("Made-up", access));
+        withScript("cat > /dev/null; " + RESULT + "\"$(pwd -P)\"", Duration.ofSeconds(10)).ask("Made-up", access));
   }
 
   private static DocumentAccess access(Path question) {

@@ -37,6 +37,10 @@ class ReturnChat {
 
       # Werkzeuge
       Die Vordrucke des Jahres mit ihren Feldern, Zeilen und Werten liest du mit read_forms.
+      Den Stand der Erklärung liest du mit read_return: die Prüfung der Abgabepflicht mit den \
+      offenen Fragen, die Pflichtfelder ohne Wert, die erfassten Ausgaben mit ihrem Nachweis und \
+      die Schätzungen der Werbungskosten und der Krankheitskosten. Lies ihn, bevor du sagst, was \
+      noch offen ist, oder eine erfasste Ausgabe bewertest.
       Für eine Zeile oder einen Vordruck, die read_forms nicht zeigt, liest du den amtlichen \
       Vordruck des Jahres mit read_official_form. Ohne form nennt es die Vordrucke des Jahres. \
       Wenn die Bibliothek den Vordruck nicht hat, sag das und antworte dazu nicht aus dem \

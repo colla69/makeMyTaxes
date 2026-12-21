@@ -12,7 +12,6 @@ import io.github.colla69.makemytaxes.core.TaxYear;
 import io.github.colla69.makemytaxes.core.document.DocumentRef;
 import io.github.colla69.makemytaxes.core.expense.Expense;
 import io.github.colla69.makemytaxes.core.expense.ExpenseSummary;
-import io.github.colla69.makemytaxes.core.expense.ExpenseTopic;
 import io.github.colla69.makemytaxes.core.filing.FilingCheck;
 import io.github.colla69.makemytaxes.core.form.AnlageKind;
 import io.github.colla69.makemytaxes.core.form.AnlageN;
@@ -22,11 +21,11 @@ import io.github.colla69.makemytaxes.core.form.Field;
 import io.github.colla69.makemytaxes.core.form.FilingCheckForm;
 import io.github.colla69.makemytaxes.core.form.FormModule;
 import io.github.colla69.makemytaxes.core.form.Forms;
-import io.github.colla69.makemytaxes.core.form.HomeOfficeDay;
 import io.github.colla69.makemytaxes.core.form.MedicalCostEstimate;
 import io.github.colla69.makemytaxes.core.form.ReviewLine;
 import io.github.colla69.makemytaxes.core.form.Source;
 import io.github.colla69.makemytaxes.core.form.WorkExpenseEstimate;
+import io.github.colla69.makemytaxes.core.form.WorkExpenseSources;
 import io.github.colla69.makemytaxes.core.year.YearPack;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -97,54 +96,7 @@ class ReviewController {
   /** The rates and limits of the year pack that the estimate uses. The page names their source. */
   record LimitsView(
       String perKmFirst20, String perKmFrom21, String commuteLimit, String homeOfficePerDay,
-      String homeOfficeLimit, Sources sources) {
-
-    /**
-     * The legal sources of the rates. Until 2025, § 9(1) sentence 3 no. 4 sentence 8 EStG sets the
-     * higher rate from the 21st km. From 2026, sentence 2 sets one rate from the first km. From
-     * 2023, § 52(6) sentence 13 EStG applies the daily home office amount of § 4(5) no. 6c, with
-     * other days ({@link HomeOfficeDay}). From 2026, § 9a sentence 3 EStG counts union fees in
-     * addition to the employee lump sum.
-     */
-    record Sources(
-        Commute commute, String homeOffice, String homeOfficeDays, boolean unionFeesBesideLumpSum) {
-
-      /** The source of the commute rates, and whether one rate applies from the first km. */
-      record Commute(String source, boolean oneRate) {}
-
-      static Sources of(int year) {
-        Commute commute =
-            year >= 2026
-                ? new Commute("§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 EStG", true)
-                : new Commute("§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 und 8 EStG", false);
-        String homeOffice =
-            year >= 2023
-                ? "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1 und 2 EStG"
-                : "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG";
-        return new Sources(commute, homeOffice, homeOfficeDays(year), year >= 2026);
-      }
-
-      /**
-       * The forms of 2023 to 2025 put the days of no. 6c sentence 1 on one line of Anlage N and the
-       * days of sentence 2 on the next line, which the app does not cover: lines 61 and 62 in 2023
-       * and 2024, lines 58 and 59 in 2025. Other years have no such lines here.
-       */
-      private static String homeOfficeDays(int year) {
-        return switch (year) {
-          case 2023, 2024 -> homeOfficeDaysOnLines("61", "62");
-          case 2025 -> homeOfficeDaysOnLines("58", "59");
-          default -> HomeOfficeDay.reviewText(year);
-        };
-      }
-
-      private static String homeOfficeDaysOnLines(String line, String lineWithoutWorkplace) {
-        return "Tag überwiegend zu Hause ohne Besuch der ersten Tätigkeitsstätte (Anlage N Zeile "
-            + line
-            + "; Tage ohne dauerhaft anderen Arbeitsplatz gehören in Zeile "
-            + lineWithoutWorkplace
-            + ", die die App nicht abdeckt)";
-      }
-    }
+      String homeOfficeLimit, WorkExpenseSources sources) {
 
     static LimitsView of(YearPack pack) {
       return new LimitsView(
@@ -153,7 +105,7 @@ class ReviewController {
           GermanFormats.format(pack.commuteLimitWithoutCar()),
           GermanFormats.format(pack.homeOfficePerDay()),
           GermanFormats.format(pack.homeOfficeLimit()),
-          Sources.of(pack.taxYear().value()));
+          WorkExpenseSources.of(pack.taxYear().value()));
     }
   }
 
@@ -292,8 +244,6 @@ class ReviewController {
                 notes(returnId, taxYear, form, answers, stored)));
       }
     }
-    boolean childcareOnForm =
-        Forms.of(taxYear).stream().anyMatch(form -> form.id().equals(AnlageKind.ID));
     attributes.put("returnId", returnId);
     attributes.put("tab", "review");
     attributes.put("taxYear", taxYear.value());
@@ -316,7 +266,7 @@ class ReviewController {
                 forms.answers(returnId, ExtraordinaryBurdensForm.ID),
                 stored)));
     attributes.put("withoutReceipt", ExpenseSummary.of(stored).expensesWithoutEvidence());
-    attributes.put("withoutForm", withoutForm(stored, view, childcareOnForm));
+    attributes.put("withoutForm", withoutForm(stored, view, taxYear));
     return linked;
   }
 
@@ -384,13 +334,9 @@ class ReviewController {
 
   /** A cost that no form shows yet must stay visible, or its deduction is lost in silence. */
   private static List<WithoutFormView> withoutForm(
-      List<Expense> stored, Function<Source, SourceView> view, boolean childcareOnForm) {
+      List<Expense> stored, Function<Source, SourceView> view, TaxYear taxYear) {
     return stored.stream()
-        .filter(expense -> !expense.purpose().topic().isWorkExpense())
-        .filter(expense -> expense.purpose().topic() != ExpenseTopic.MEDICAL)
-        .filter(
-            expense ->
-                !(childcareOnForm && expense.purpose().topic() == ExpenseTopic.CHILDCARE))
+        .filter(expense -> !Forms.showExpense(taxYear, expense.purpose().topic()))
         .map(
             expense ->
                 new WithoutFormView(

@@ -51,6 +51,11 @@ public class ChatStore {
     add(returnId, new Message(Author.ASSISTANT, exchange.answer(), exchange.seenReturns()));
   }
 
+  /** Deletes every message of the return. The messages of other returns stay. */
+  public void deleteMessagesOf(long returnId) {
+    jdbc.sql("delete from assistant_message where tax_return_id = ?").param(returnId).update();
+  }
+
   private void add(long returnId, Message message) {
     String seen =
         message.seenReturns().stream().sorted().map(String::valueOf).collect(Collectors.joining(","));

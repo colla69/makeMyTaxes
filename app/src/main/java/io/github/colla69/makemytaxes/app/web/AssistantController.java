@@ -10,6 +10,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -106,6 +107,23 @@ public class AssistantController {
     }
     if (view.equals("review")) {
       return "assistant-chat :: advice";
+    }
+    return conversation(returnId, model);
+  }
+
+  /**
+   * The user clears the conversation of the return. htmx gets the empty panel. Without JavaScript
+   * the browser goes back to the return.
+   */
+  @PostMapping("/returns/{returnId}/assistant/clear")
+  String clear(
+      @PathVariable long returnId,
+      @RequestHeader(name = "HX-Request", required = false) String htmx,
+      Model model) {
+    checkOn(returnId);
+    assistant.clearConversation(returnId);
+    if (htmx == null) {
+      return "redirect:/returns/" + returnId;
     }
     return conversation(returnId, model);
   }

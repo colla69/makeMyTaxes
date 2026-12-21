@@ -62,6 +62,10 @@
       <p class="assistant-error" th:if="${error}" th:text="${error}">Fehler</p>
       </div>
       <p>
+        <button class="assistant-walkthrough"
+                th:attr="hx-post=@{/returns/{id}/assistant/walkthrough(id=${returnId})}"
+                hx-target="#assistant-conversation" hx-swap="outerHTML"
+                hx-indicator="#assistant-working" hx-disabled-elt="this">Ganze Erklärung durchgehen</button>
         <button class="assistant-advise"
                 th:attr="hx-post=@{/returns/{id}/assistant/advice(id=${returnId})}"
                 hx-target="#assistant-conversation" hx-swap="outerHTML"

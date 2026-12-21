@@ -90,6 +90,9 @@
         <p>Es fehlt:</p>
         <ul><li th:each="field : ${review.missing}" th:text="${field.label}">Feld</li></ul>
       </div>
+      <ul class="review-notes help" th:unless="${#lists.isEmpty(review.notes)}">
+        <li th:each="note : ${review.notes}" th:text="${note}">Hinweis</li>
+      </ul>
       <th:block th:each="section : ${review.sections}">
         <h3 th:text="${section.title}">Abschnitt</h3>
         <table>

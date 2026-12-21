@@ -41,6 +41,12 @@ class FormBrowserTest {
           "wageTaxAllowance",
           "specialPayment",
           "certificateS",
+          "remarried",
+          "parentsSplit",
+          "spouseAbroad",
+          "treatedAsResident",
+          "lossCarryForward",
+          "untaxedCapitalIncome",
           "officeRequest");
 
   /** The browser rounds column widths, so two equal columns can differ by a part of a pixel. */
@@ -104,6 +110,22 @@ class FormBrowserTest {
     assertThat(page.locator("#filing-result")).containsText("Sie müssen diese Erklärung abgeben");
     assertThat(page.locator("#filing-result")).containsText("§ 46 Abs. 2 Nr. 2 EStG");
     assertThat(page.locator("#filing-result")).containsText("endete am 02.10.2023");
+  }
+
+  @Test
+  void aYesToTheLossCarriedForwardMakesTheReturnMandatory() {
+    Page page = browser.newPage();
+    openANewReturn(page, "2022");
+    link(page, "Abgabepflicht").click();
+
+    for (String question : QUESTIONS) {
+      field(page, question).selectOption("NO");
+    }
+    field(page, "lossCarryForward").selectOption("YES");
+    save(page);
+
+    assertThat(page.locator("#filing-result")).containsText("Sie müssen diese Erklärung abgeben");
+    assertThat(page.locator("#filing-result")).containsText("§ 56 Satz 2 EStDV");
   }
 
   @Test

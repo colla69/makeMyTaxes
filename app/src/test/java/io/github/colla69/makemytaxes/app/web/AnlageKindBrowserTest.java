@@ -13,6 +13,7 @@ import com.microsoft.playwright.options.RequestOptions;
 import io.github.colla69.makemytaxes.core.form.AnlageKind;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,24 @@ class AnlageKindBrowserTest {
   static void stopBrowser() {
     browser.close();
     playwright.close();
+  }
+
+  @Test
+  void aFieldOfAChildShowsItsItalianHintOnHover() {
+    Page page = browser.newPage();
+    String returnUrl = newReturn(page.request(), "2025");
+
+    page.navigate(returnUrl + "/forms/" + AnlageKind.ID);
+    Locator hint =
+        page.locator(".field")
+            .filter(new Locator.FilterOptions().setHas(page.locator("[name='child1-birthDate']")))
+            .locator(".hint");
+    assertThat(hint).hasText(Pattern.compile("^\\?"));
+    assertThat(hint.locator(".hint-text")).isHidden();
+
+    hint.hover();
+    assertThat(hint.locator(".hint-text")).isVisible();
+    assertThat(hint.locator(".hint-text")).containsText("data di nascita del figlio");
   }
 
   @Test

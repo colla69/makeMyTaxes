@@ -31,10 +31,10 @@ class InterviewBrowserTest {
    * The questions without an employer and with a statutory health insurance: 18 on the job, the
    * commute, the insurance and the household, then the tax office, the IBAN and the filing checks.
    */
-  private static final int QUESTIONS = 28;
+  private static final int QUESTIONS = 18 + 2 + InterviewBrowserTest.FILING_CHECKS;
 
   /** The questions of the filing check. */
-  private static final int FILING_CHECKS = 8;
+  private static final int FILING_CHECKS = 13;
 
   private static final String MADE_UP_TAX_ID = "86402715392"; // privacy-scan:allow made up
 

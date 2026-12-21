@@ -114,6 +114,14 @@ public class PersonAssistant {
     return chat.conversation(returnId);
   }
 
+  /**
+   * Deletes the stored messages of the return, so the next prompt starts a new conversation. The
+   * answers of the forms, the documents and the open proposals stay.
+   */
+  public void clearConversation(long returnId) {
+    chat.clear(returnId);
+  }
+
   /** Sends the prompt only if the person turned the assistant on. */
   public String ask(long personId, String prompt) throws AssistantException {
     checkOn(personId);

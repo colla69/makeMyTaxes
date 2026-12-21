@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.BoundingBox;
 import com.microsoft.playwright.Page;
@@ -13,6 +14,8 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.AriaRole;
 import io.github.colla69.makemytaxes.app.assistant.Assistant;
 import io.github.colla69.makemytaxes.app.assistant.FakeAssistant;
+import io.github.colla69.makemytaxes.app.storage.ChatStore;
+import io.github.colla69.makemytaxes.app.storage.ChatStore.Exchange;
 import io.github.colla69.makemytaxes.app.storage.FormStore;
 import io.github.colla69.makemytaxes.app.storage.HouseholdStore;
 import io.github.colla69.makemytaxes.app.storage.HouseholdStore.StoredPerson;
@@ -23,6 +26,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
@@ -75,6 +79,8 @@ class AssistantChatBrowserTest {
   @Autowired private FormStore forms;
 
   @Autowired private Assistant assistant;
+
+  @Autowired private ChatStore chat;
 
   /** One return of a made-up adult, with a street that only this return holds. */
   private record MadeUpReturn(long personId, long returnId, String name, String street) {}
@@ -278,6 +284,54 @@ class AssistantChatBrowserTest {
     String prompt = lastPrompt();
     assertFalse(prompt.contains(other.street()), prompt);
     assertFalse(prompt.contains("Made-up shared question"), prompt);
+  }
+
+  @Test
+  void theUserClearsTheConversationAndTheNextPromptHoldsOnlyTheNewQuestion() {
+    MadeUpReturn open = addReturn();
+    household.switchAssistant(open.personId(), true);
+    Page page = browser.newPage();
+    page.navigate(returnPage(open));
+    Locator panel = page.locator("#assistant-chat");
+    assertThat(panel.getByText("Gespräch leeren")).hasCount(0);
+    ask(panel, "Made-up old question");
+
+    button(panel, "Gespräch leeren").click();
+    button(panel, "Ja, Gespräch leeren").click();
+
+    assertThat(panel.locator(".assistant-messages li")).hasCount(0);
+    assertThat(panel.getByText("Gespräch leeren")).hasCount(0);
+    page.reload();
+    assertThat(panel.locator(".assistant-messages li")).hasCount(0);
+    assertEquals(open.street(), forms.answers(open.returnId(), MainForm.ID).values().get("street"));
+
+    ask(panel, "Made-up new question");
+    String prompt = lastPrompt();
+    assertFalse(prompt.contains("Made-up old question"), prompt);
+    assertFalse(prompt.contains("Das bisherige Gespräch"), prompt);
+    assertTrue(prompt.endsWith("Made-up new question\n"), prompt);
+  }
+
+  @Test
+  void theConversationClearsWithoutJavaScript() {
+    MadeUpReturn open = addReturn();
+    household.switchAssistant(open.personId(), true);
+    chat.addExchange(
+        open.returnId(),
+        new Exchange("Made-up question", "Made-up answer", Set.of(open.returnId())));
+    BrowserContext noScript =
+        browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false));
+    Page page = noScript.newPage();
+    page.navigate(returnPage(open));
+    Locator panel = page.locator("#assistant-chat");
+    assertThat(panel.locator(".assistant-messages li")).hasCount(2);
+
+    button(panel, "Gespräch leeren").click();
+    button(panel, "Ja, Gespräch leeren").click();
+
+    assertThat(page).hasURL(returnPage(open));
+    assertThat(panel.locator(".assistant-messages li")).hasCount(0);
+    noScript.close();
   }
 
   @Test

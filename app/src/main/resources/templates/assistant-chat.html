@@ -61,6 +61,17 @@
       </section>
       <p class="assistant-error" th:if="${error}" th:text="${error}">Fehler</p>
       </div>
+      <!-- The details element asks for the confirmation, so the button works without JavaScript. -->
+      <details class="assistant-clear" th:unless="${#lists.isEmpty(messages)}">
+        <summary role="button">Gespräch leeren</summary>
+        <form method="post"
+              th:action="@{/returns/{id}/assistant/clear(id=${returnId})}"
+              th:attr="hx-post=@{/returns/{id}/assistant/clear(id=${returnId})}"
+              hx-target="#assistant-conversation" hx-swap="outerHTML">
+          <p>Alle Nachrichten dieser Erklärung löschen? Die Angaben, die Belege und die Vorschläge bleiben.</p>
+          <button>Ja, Gespräch leeren</button>
+        </form>
+      </details>
       <p>
         <button class="assistant-walkthrough"
                 th:attr="hx-post=@{/returns/{id}/assistant/walkthrough(id=${returnId})}"

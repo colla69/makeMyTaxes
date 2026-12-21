@@ -178,6 +178,10 @@ class ReturnChat {
         request.returnId(), new Exchange(request.question(), answer, request.seenReturns()));
   }
 
+  void clear(long returnId) {
+    chat.deleteMessagesOf(returnId);
+  }
+
   private List<Message> conversation(long returnId, Set<Long> seenIds) {
     return chat.messagesOf(returnId).stream()
         .filter(message -> seenIds.containsAll(message.seenReturns()))

@@ -144,11 +144,11 @@ class ReturnStateTool {
   }
 
   /**
-   * Art. 97 § 36 Abs. 3 EGAO extends the period of § 149 Abs. 2 AO only for 2022 (nine months) and
-   * 2023 (eight months).
+   * Art. 97 § 36 Abs. 3 EGAO extends the period of § 149 Abs. 2 AO for 2020 and 2021 (ten months),
+   * 2022 (nine months) and 2023 (eight months), and for no later year.
    */
-  private static String mandatoryDeadlineSources(int year) {
-    return year == 2022 || year == 2023
+  static String mandatoryDeadlineSources(int year) {
+    return year >= 2020 && year <= 2023
         ? "§ 149 Abs. 2 AO, Art. 97 § 36 Abs. 3 EGAO, § 108 Abs. 3 AO"
         : "§ 149 Abs. 2 AO, § 108 Abs. 3 AO";
   }

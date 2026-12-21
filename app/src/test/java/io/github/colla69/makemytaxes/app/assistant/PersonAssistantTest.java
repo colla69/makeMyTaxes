@@ -57,7 +57,7 @@ class PersonAssistantTest {
     claudeCode =
         new ClaudeCodeAssistant(
             new ClaudeCodeAssistant.Settings(
-                command.toString(), claudeFolder.resolve("config"), Duration.ofSeconds(5)),
+                command.toString(), claudeFolder.resolve("config"), Duration.ofSeconds(5), "medium"),
             Map.of(
                 ClaudeCodeAssistant.TOKEN_VARIABLE, "made-up-token",
                 "PATH", "/usr/bin",
@@ -128,7 +128,7 @@ class PersonAssistantTest {
     ClaudeCodeAssistant withoutToken =
         new ClaudeCodeAssistant(
             new ClaudeCodeAssistant.Settings(
-                command.toString(), claudeFolder.resolve("config"), Duration.ofSeconds(5)),
+                command.toString(), claudeFolder.resolve("config"), Duration.ofSeconds(5), "medium"),
             Map.of("PATH", "/usr/bin"),
             builder -> {
               started.add(builder);
@@ -150,7 +150,8 @@ class PersonAssistantTest {
             new ClaudeCodeAssistant.Settings(
                 "claude-code-that-is-not-installed",
                 claudeFolder.resolve("config"),
-                Duration.ofSeconds(5)),
+                Duration.ofSeconds(5),
+                "medium"),
             Map.of(ClaudeCodeAssistant.TOKEN_VARIABLE, "made-up-token", "PATH", "/nowhere"),
             builder -> {
               throw new IOException("A test starts no process.");

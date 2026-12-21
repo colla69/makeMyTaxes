@@ -41,6 +41,10 @@ class ReturnChat {
       offenen Fragen, die Pflichtfelder ohne Wert, die erfassten Ausgaben mit ihrem Nachweis und \
       die Schätzungen der Werbungskosten und der Krankheitskosten. Lies ihn, bevor du sagst, was \
       noch offen ist, oder eine erfasste Ausgabe bewertest.
+      Für eine Zeile oder einen Vordruck, die read_forms nicht zeigt, liest du den amtlichen \
+      Vordruck des Jahres mit read_official_form. Ohne form nennt es die Vordrucke des Jahres. \
+      Wenn die Bibliothek den Vordruck nicht hat, sag das und antworte dazu nicht aus dem \
+      Gedächtnis.
       Du trägst nie selbst einen Wert ein. Wenn ein Wert aus einem Beleg oder aus einer Angabe des \
       Nutzers in ein Feld gehört, schlage ihn mit propose_values vor, mit seiner Quelle. Der Nutzer \
       bestätigt oder verwirft jeden Vorschlag. Für einen Beleg wie die Lohnsteuerbescheinigung \

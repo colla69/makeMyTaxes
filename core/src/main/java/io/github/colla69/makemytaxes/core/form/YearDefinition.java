@@ -2,6 +2,7 @@ package io.github.colla69.makemytaxes.core.form;
 
 import io.github.colla69.makemytaxes.core.TaxYear;
 import io.github.colla69.makemytaxes.core.year.YearPack;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,13 +37,18 @@ public record YearDefinition(
 
   /** The form modules in the order of the tabs. */
   public List<FormModule> forms() {
-    return List.of(
-        new FilingCheckForm(pack),
-        new MainForm(layouts.get(MainForm.ID)),
-        new AnlageN(pack, layouts.get(AnlageN.ID)),
-        new AnlageVorsorgeaufwand(layouts.get(AnlageVorsorgeaufwand.ID)),
-        new HouseholdServicesForm(),
-        new ExtraordinaryBurdensForm());
+    List<FormModule> forms = new ArrayList<>();
+    forms.add(new FilingCheckForm(pack));
+    forms.add(new MainForm(layouts.get(MainForm.ID)));
+    forms.add(new AnlageN(pack, layouts.get(AnlageN.ID)));
+    forms.add(new AnlageVorsorgeaufwand(layouts.get(AnlageVorsorgeaufwand.ID)));
+    // Anlage Kind starts with the year pack 2025, so earlier years have no such module.
+    if (layouts.containsKey(AnlageKind.ID)) {
+      forms.add(new AnlageKind(layouts.get(AnlageKind.ID), pack.taxYear().value()));
+    }
+    forms.add(new HouseholdServicesForm());
+    forms.add(new ExtraordinaryBurdensForm());
+    return List.copyOf(forms);
   }
 
   public Interview interview() {

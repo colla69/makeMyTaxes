@@ -22,11 +22,6 @@ public enum ExpenseTopic {
     return name().startsWith("WORK_");
   }
 
-  /** Only the work expenses and the medical costs reach a form yet. */
-  public boolean hasForm() {
-    return isWorkExpense() || this == MEDICAL;
-  }
-
   public String label() {
     return label;
   }

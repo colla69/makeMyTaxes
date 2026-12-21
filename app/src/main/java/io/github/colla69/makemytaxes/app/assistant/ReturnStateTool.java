@@ -7,6 +7,7 @@ import io.github.colla69.makemytaxes.app.storage.HouseholdStore;
 import io.github.colla69.makemytaxes.app.storage.HouseholdStore.StoredPerson;
 import io.github.colla69.makemytaxes.app.storage.HouseholdStore.StoredReturn;
 import io.github.colla69.makemytaxes.core.GermanFormats;
+import io.github.colla69.makemytaxes.core.TaxYear;
 import io.github.colla69.makemytaxes.core.expense.Expense;
 import io.github.colla69.makemytaxes.core.filing.FilingCheck;
 import io.github.colla69.makemytaxes.core.form.AnlageN;
@@ -100,7 +101,7 @@ class ReturnStateTool {
     appendMissing(text, returnId, Forms.of(stored.taxYear()));
     appendExpenses(text, expenses.expensesOf(returnId));
     appendWithoutReceipt(text, stated);
-    appendWithoutForm(text, stated);
+    appendWithoutForm(text, stated, stored.taxYear());
     appendWorkExpenses(
         text, WorkExpenseEstimate.of(pack, forms.answers(returnId, AnlageN.ID), stated), pack);
     appendMedical(
@@ -204,10 +205,12 @@ class ReturnStateTool {
   }
 
   /** A cost that no form shows yet must stay visible, or its deduction is lost in silence. */
-  private static void appendWithoutForm(StringBuilder text, List<Expense> stated) {
+  private static void appendWithoutForm(StringBuilder text, List<Expense> stated, TaxYear taxYear) {
     text.append("## Ausgaben, die noch kein Vordruck zeigt\n");
     List<Expense> without =
-        stated.stream().filter(expense -> !expense.purpose().topic().hasForm()).toList();
+        stated.stream()
+            .filter(expense -> !Forms.showExpense(taxYear, expense.purpose().topic()))
+            .toList();
     appendList(text, without);
   }
 

@@ -5,12 +5,15 @@ import io.github.colla69.makemytaxes.app.storage.DocumentStore.StoredDocument;
 import io.github.colla69.makemytaxes.app.storage.ExpenseStore;
 import io.github.colla69.makemytaxes.app.storage.ExpenseStore.StoredExpense;
 import io.github.colla69.makemytaxes.app.storage.FormStore;
+import io.github.colla69.makemytaxes.app.storage.HouseholdStore;
+import io.github.colla69.makemytaxes.app.storage.HouseholdStore.StoredReturn;
 import io.github.colla69.makemytaxes.core.GermanFormats;
 import io.github.colla69.makemytaxes.core.TaxYear;
 import io.github.colla69.makemytaxes.core.document.DocumentRef;
 import io.github.colla69.makemytaxes.core.expense.Expense;
 import io.github.colla69.makemytaxes.core.expense.ExpenseSummary;
 import io.github.colla69.makemytaxes.core.filing.FilingCheck;
+import io.github.colla69.makemytaxes.core.form.AnlageKind;
 import io.github.colla69.makemytaxes.core.form.AnlageN;
 import io.github.colla69.makemytaxes.core.form.Answers;
 import io.github.colla69.makemytaxes.core.form.ExtraordinaryBurdensForm;
@@ -35,6 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.zip.ZipEntry;
@@ -114,7 +118,8 @@ class ReviewController {
 
   record SectionView(String title, List<LineView> lines) {}
 
-  record FormReview(String title, List<SectionView> sections, List<Field> missing) {}
+  record FormReview(
+      String title, List<SectionView> sections, List<Field> missing, List<String> notes) {}
 
   /** The folder of the documents in the exported ZIP file. */
   private static final String EXPORT_FOLDER = "belege/";
@@ -123,6 +128,7 @@ class ReviewController {
   private final ExpenseStore expenses;
   private final FormStore forms;
   private final DocumentStore documents;
+  private final HouseholdStore household;
   private final ITemplateEngine templates;
 
   ReviewController(
@@ -130,11 +136,13 @@ class ReviewController {
       ExpenseStore expenses,
       FormStore forms,
       DocumentStore documents,
+      HouseholdStore household,
       ITemplateEngine templates) {
     this.years = years;
     this.expenses = expenses;
     this.forms = forms;
     this.documents = documents;
+    this.household = household;
     this.templates = templates;
   }
 
@@ -228,7 +236,12 @@ class ReviewController {
             bySection.entrySet().stream()
                 .map(entry -> new SectionView(entry.getKey(), entry.getValue()))
                 .toList();
-        reviews.add(new FormReview(form.title(), sections, form.missing(answers)));
+        reviews.add(
+            new FormReview(
+                form.title(),
+                sections,
+                form.missing(answers),
+                notes(returnId, taxYear, form, answers, stored)));
       }
     }
     attributes.put("returnId", returnId);
@@ -253,8 +266,45 @@ class ReviewController {
                 forms.answers(returnId, ExtraordinaryBurdensForm.ID),
                 stored)));
     attributes.put("withoutReceipt", ExpenseSummary.of(stored).expensesWithoutEvidence());
-    attributes.put("withoutForm", withoutForm(stored, view));
+    attributes.put("withoutForm", withoutForm(stored, view, taxYear));
     return linked;
+  }
+
+  /**
+   * The notes of a form. Anlage Kind also compares its children with the Anlage Außergewöhnliche
+   * Belastungen, and with the linked return of the other person of the same year.
+   */
+  private List<String> notes(
+      long returnId, TaxYear taxYear, FormModule form, Answers answers, List<Expense> stored) {
+    List<String> notes = new ArrayList<>(form.notes(answers, stored));
+    if (!form.id().equals(AnlageKind.ID)) {
+      return notes;
+    }
+    AnlageKind.childrenMismatch(
+            answers, forms.answers(returnId, ExtraordinaryBurdensForm.ID), taxYear.value())
+        .ifPresent(notes::add);
+    linkedReturn(returnId, taxYear)
+        .ifPresent(
+            other ->
+                notes.addAll(
+                    AnlageKind.agreement(
+                        answers,
+                        forms.answers(other, AnlageKind.ID),
+                        expenses.expensesOf(other).stream()
+                            .map(StoredExpense::expense)
+                            .toList())));
+    return notes;
+  }
+
+  /** The return of the same year of the other person in the household, if there is one. */
+  private Optional<Long> linkedReturn(long returnId, TaxYear taxYear) {
+    Optional<Long> person = household.personOf(returnId);
+    return household.persons().stream()
+        .filter(other -> person.isPresent() && other.id() != person.get())
+        .flatMap(other -> other.returns().stream())
+        .filter(stored -> stored.taxYear().equals(taxYear))
+        .map(StoredReturn::id)
+        .findFirst();
   }
 
   /**
@@ -284,9 +334,9 @@ class ReviewController {
 
   /** A cost that no form shows yet must stay visible, or its deduction is lost in silence. */
   private static List<WithoutFormView> withoutForm(
-      List<Expense> stored, Function<Source, SourceView> view) {
+      List<Expense> stored, Function<Source, SourceView> view, TaxYear taxYear) {
     return stored.stream()
-        .filter(expense -> !expense.purpose().topic().hasForm())
+        .filter(expense -> !Forms.showExpense(taxYear, expense.purpose().topic()))
         .map(
             expense ->
                 new WithoutFormView(

@@ -88,6 +88,7 @@ class ClaudeCodeAssistantTest {
             "mcp__makemytaxes__search_law",
             "mcp__makemytaxes__read_provision",
             "mcp__makemytaxes__read_guidance",
+            "mcp__makemytaxes__read_official_form",
             "Read(/" + question.resolve("documents") + "/**)"),
         command.subList(allowed + 1, command.size()));
     assertTrue(command.contains("--strict-mcp-config"));

@@ -29,6 +29,7 @@ owner's machine.
 | Build and check everything, in CI only | `./mvnw -q -B verify` |
 | Test one class | `./mvnw -q -B test -Dtest=TaxYearTest -Dsurefire.failIfNoSpecifiedTests=false` |
 | Build the app without tests | `./mvnw -q -B -DskipTests clean package` |
+| Compile the code and the tests, with no test run | `./mvnw -q -B -DskipTests test-compile` |
 | Run the built app | `MAKEMYTAXES_DATABASE_PASSPHRASE=<passphrase> java -jar app/target/app-*.jar` |
 | Turn on the commit checks, once per clone | `git config core.hooksPath .githooks` |
 | Scan every commit for personal data | `scripts/privacy-scan.sh --history` |

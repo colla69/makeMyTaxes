@@ -122,9 +122,20 @@ class AnlageKindTest {
         answers(AnlageKind.fieldId(1, AnlageKind.HOUSEHOLD_COMMUNITY), Kind.YES);
 
     assertThat(form(2025).notes(answers, List.of()))
-        .anyMatch(note -> note.contains("§ 24b Abs. 3 EStG"));
+        .anyMatch(note -> note.contains("§ 24b Abs. 3 Satz 1 EStG"));
     assertThat(form(2025).notes(answers(), List.of()))
-        .noneMatch(note -> note.contains("§ 24b Abs. 3 EStG"));
+        .noneMatch(note -> note.contains("§ 24b Abs. 3"));
+  }
+
+  /** § 24b(3) sentences 2 and 3 EStG: registration is only a presumption that can be disproved. */
+  @Test
+  void aRegisteredAdultIsOnlyAPresumption() {
+    Answers answers =
+        answers(AnlageKind.fieldId(1, AnlageKind.OTHER_ADULT_REGISTERED), Kind.YES);
+
+    assertThat(form(2025).notes(answers, List.of()))
+        .anyMatch(note -> note.contains("vermutet") && note.contains("§ 24b Abs. 3 Satz 2 und 3"))
+        .noneMatch(note -> note.contains("§ 24b Abs. 3 Satz 1"));
   }
 
   @Test

@@ -72,14 +72,17 @@ public final class AnlageKind implements FormModule {
               ""),
           new Spec(FULL_ALLOWANCES,
               "Voller Kinderfreibetrag und Freibetrag für Betreuung, Erziehung oder Ausbildung,"
-                  + " weil der andere Elternteil seiner Unterhaltspflicht nicht nachkommt",
+                  + " weil der andere Elternteil seiner Unterhaltspflicht nicht nachkommt oder"
+                  + " mangels Leistungsfähigkeit nicht unterhaltspflichtig ist",
               Kind.YES_NO,
               "§ 32 Abs. 6 Satz 6 EStG. Nicht für Zeiten mit Unterhaltsvorschuss (Satz 7)."),
           new Spec("maintenanceAdvance", "Unterhaltsvorschuss gezahlt vom–bis", Kind.TEXT, PERIOD),
           new Spec("fullCareAllowance",
               "Voller Freibetrag für Betreuung, Erziehung oder Ausbildung, weil das minderjährige"
                   + " Kind nicht beim anderen Elternteil gemeldet ist",
-              Kind.YES_NO, "§ 32 Abs. 6 Satz 8 EStG. Der andere Elternteil kann widersprechen."),
+              Kind.YES_NO, "§ 32 Abs. 6 Satz 8 EStG. Der andere Elternteil kann nach Satz 9 widersprechen, wenn"
+                  + " er Kinderbetreuungskosten trägt oder das Kind regelmäßig in einem nicht"
+                  + " unwesentlichen Umfang betreut."),
           new Spec("registeredWithMe", "Entlastungsbetrag: Kind in meiner Wohnung gemeldet vom–bis",
               Kind.TEXT, "§ 24b Abs. 1 EStG. " + PERIOD),
           new Spec("benefitPaid", "Entlastungsbetrag: Kindergeld an mich ausgezahlt vom–bis",
@@ -244,23 +247,33 @@ public final class AnlageKind implements FormModule {
     notes.add(uncovered());
     for (int child = 1; child <= childCount(answers); child++) {
       monthsNote(answers, child).ifPresent(notes::add);
-      if (Kind.YES.equals(answers.text(fieldId(child, OTHER_ADULT_REGISTERED)))
-          || Kind.YES.equals(answers.text(fieldId(child, HOUSEHOLD_COMMUNITY)))) {
+      if (Kind.YES.equals(answers.text(fieldId(child, HOUSEHOLD_COMMUNITY)))) {
         notes.add(
             "Kind "
                 + child
-                + ": Eine weitere volljährige Person lebt in Ihrem Haushalt. Für diese Zeit gilt der"
-                + " Entlastungsbetrag für Alleinerziehende nicht, außer Sie haben für diese Person"
-                + " Anspruch auf Kindergeld oder einen Freibetrag nach § 32 Abs. 6 EStG (§ 24b"
-                + " Abs. 3 EStG).");
+                + ": Sie bilden eine Haushaltsgemeinschaft mit einer weiteren volljährigen Person."
+                + " Für diese Zeit gilt der Entlastungsbetrag für Alleinerziehende nicht, außer Sie"
+                + " haben für diese Person Anspruch auf Kindergeld oder einen Freibetrag nach § 32"
+                + " Abs. 6 EStG (§ 24b Abs. 3 Satz 1 EStG). Die Ausnahme für ein Kind im Dienst nach"
+                + " § 32 Abs. 5 EStG prüft die App nicht.");
+      } else if (Kind.YES.equals(answers.text(fieldId(child, OTHER_ADULT_REGISTERED)))) {
+        notes.add(
+            "Kind "
+                + child
+                + ": Eine weitere volljährige Person ist in Ihrer Wohnung gemeldet. Dann wird eine"
+                + " Haushaltsgemeinschaft vermutet. Sie können die Vermutung widerlegen, außer Sie"
+                + " leben mit der Person in einer eheähnlichen oder lebenspartnerschaftsähnlichen"
+                + " Gemeinschaft (§ 24b Abs. 3 Satz 2 und 3 EStG).");
       }
     }
     List<Expense> childcare = childcareCosts(expenses);
     if (!childcare.isEmpty()) {
       notes.add(
           "Kinderbetreuungskosten zählen nur für ein Kind, das zu Ihrem Haushalt gehört und das"
-              + " 14. Lebensjahr noch nicht vollendet hat (§ 10 Abs. 1 Nr. 5 EStG). Den abziehbaren"
-              + " Betrag berechnet das Finanzamt.");
+              + " 14. Lebensjahr noch nicht vollendet hat oder wegen einer vor Vollendung des 25."
+              + " Lebensjahres eingetretenen Behinderung außerstande ist, sich selbst zu unterhalten"
+              + " (§ 10 Abs. 1 Nr. 5 EStG, für ältere Fälle mit § 52 Abs. 18 Satz 3 EStG). Den"
+              + " abziehbaren Betrag berechnet das Finanzamt.");
       if (childCount(answers) > 1) {
         notes.add(
             "Die Kinderbetreuungskosten sind noch keinem Kind zugeordnet. Tragen Sie jede Ausgabe"

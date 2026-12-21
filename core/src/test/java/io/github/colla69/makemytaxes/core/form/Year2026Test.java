@@ -17,12 +17,12 @@ class Year2026Test {
   private static final YearDefinition DEFINITION = YearDefinition.of(YEAR).orElseThrow();
 
   @Test
-  void eachFormOf2022IsThereAndNoFieldHasALine() {
+  void eachFormOf2025IsThereAndNoFieldHasALine() {
     assertThat(DEFINITION.linesKnown()).isFalse();
     assertThat(DEFINITION.forms())
         .extracting(FormModule::id)
         .containsExactlyElementsOf(
-            YearDefinition.of(new TaxYear(2022)).orElseThrow().forms().stream()
+            YearDefinition.of(new TaxYear(2025)).orElseThrow().forms().stream()
                 .map(FormModule::id)
                 .toList());
     // A form line is a number. Some fields name their legal source in the same place, such as

@@ -18,6 +18,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -129,7 +135,37 @@ class McpLawToolTest {
             + "https://esth.bundesfinanzministerium.de/esth/2023/C-Anhaenge/Anhang-99/inhalt.html"
             + "\thandbook\t-\n",
         StandardCharsets.UTF_8,
-        java.nio.file.StandardOpenOption.APPEND);
+        StandardOpenOption.APPEND);
+    write(
+        "forms/2022/README.md",
+        """
+        # Made-up forms
+
+        | File | Form | Mark |
+        |---|---|---|
+        | `made-up-anlage-2022.pdf` | 099 - Made-up Anlage (2022) | made-up mark |
+        """);
+    madeUpForm(law.resolve("forms/2022/made-up-anlage-2022.pdf"));
+    write("forms/2022/notes.txt", "Made-up file that is not a form.");
+    write("secret-2022.pdf", "Made-up file outside the forms.");
+  }
+
+  /** A PDF of one page with two made-up lines, each with its line number in the margin. */
+  private static void madeUpForm(Path file) throws IOException {
+    try (PDDocument document = new PDDocument()) {
+      PDPage page = new PDPage();
+      document.addPage(page);
+      try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+        content.beginText();
+        content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10);
+        content.newLineAtOffset(40, 700);
+        content.showText("17 Made-up Zeile siebzehn");
+        content.newLineAtOffset(0, -20);
+        content.showText("28 Made-up Zeile achtundzwanzig");
+        content.endText();
+      }
+      document.save(file.toFile());
+    }
   }
 
   /** A heading and 100 made-up paragraphs of about 1,000 characters, from (1) to (100). */
@@ -194,6 +230,56 @@ class McpLawToolTest {
     assertTrue(body.contains("\"name\":\"search_law\""), body);
     assertTrue(body.contains("\"name\":\"read_provision\""), body);
     assertTrue(body.contains("\"name\":\"read_guidance\""), body);
+    assertTrue(body.contains("\"name\":\"read_official_form\""), body);
+  }
+
+  @Test
+  void anOfficialFormOfTheYearIsReadWithItsLineNumbers() {
+    String text = tool(2022, "read_official_form", "{\"form\":\"made-up-anlage-2022\"}");
+
+    assertTrue(text.startsWith("099 - Made-up Anlage (2022)"), text);
+    assertTrue(text.contains("law/forms/2022/made-up-anlage-2022.pdf"), text);
+    assertTrue(text.contains("17 Made-up Zeile siebzehn"), text);
+    assertTrue(text.contains("28 Made-up Zeile achtundzwanzig"), text);
+  }
+
+  @Test
+  void withoutAFormNameTheFormsOfTheYearAreListed() {
+    String text = tool(2022, "read_official_form", "{}");
+
+    assertTrue(text.contains("made-up-anlage-2022: 099 - Made-up Anlage (2022)"), text);
+    assertFalse(text.contains("notes"), text);
+    assertFalse(text.contains("Zeile siebzehn"), text);
+  }
+
+  @Test
+  void aFormNameThatLeadsOutsideTheFormsIsRefused() {
+    for (String name : List.of("../../secret-2022", "../../secret-2022.pdf", "/etc/passwd", "notes.txt")) {
+      String body =
+          during(2022, access -> call(access, toolCall("read_official_form", "{\"form\":\"" + name + "\"}")));
+
+      assertTrue(body.contains("\"isError\":true"), body);
+      assertFalse(body.contains("Made-up file"), body);
+      assertTrue(body.contains("made-up-anlage-2022: 099"), "the error names the forms: " + body);
+    }
+  }
+
+  @Test
+  void aFormThatTheLibraryDoesNotHoldIsNamedAsAGap() {
+    String body =
+        during(2022, access -> call(access, toolCall("read_official_form", "{\"form\":\"anlage-kind-2022\"}")));
+
+    assertTrue(body.contains("\"isError\":true"), body);
+    assertTrue(body.contains("Den Vordruck anlage-kind-2022 hat die Rechtsbibliothek für 2022 nicht. Das ist eine Lücke."), body);
+    assertTrue(body.contains("made-up-anlage-2022: 099"), body);
+  }
+
+  @Test
+  void aYearWithoutFormsIsNamedAsAGap() {
+    String body = during(2023, access -> call(access, toolCall("read_official_form", "{}")));
+
+    assertTrue(body.contains("\"isError\":true"), body);
+    assertTrue(body.contains("keine amtlichen Vordrucke für 2023. Das ist eine Lücke."), body);
   }
 
   @Test

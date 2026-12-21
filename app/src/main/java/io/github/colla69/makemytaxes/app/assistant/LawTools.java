@@ -18,7 +18,9 @@ class LawTools {
   static final String SEARCH_LAW = "search_law";
   static final String READ_PROVISION = "read_provision";
   static final String READ_GUIDANCE = "read_guidance";
-  static final List<String> NAMES = List.of(SEARCH_LAW, READ_PROVISION, READ_GUIDANCE);
+  static final String READ_OFFICIAL_FORM = "read_official_form";
+  static final List<String> NAMES =
+      List.of(SEARCH_LAW, READ_PROVISION, READ_GUIDANCE, READ_OFFICIAL_FORM);
 
   /**
    * The most characters of one answer. Claude Code cuts the output of an MCP tool at about 25,000
@@ -63,7 +65,16 @@ class LawTools {
                   + " des Jahres. Ein langer Text kommt in Teilen.",
               schema(
                   Map.of("reference", text("Die Stelle oder die ID"), "part", PART),
-                  "reference")));
+                  "reference")),
+          tool(
+              READ_OFFICIAL_FORM,
+              "Liest den Text eines amtlichen Vordrucks des Jahres der Erklärung, mit seinen"
+                  + " Zeilennummern, auch mit den Zeilen, die read_forms nicht zeigt. Ohne form"
+                  + " nennt es die Vordrucke des Jahres. Ein langer Text kommt in Teilen.",
+              schema(
+                  Map.of(
+                      "form", text("Der Name des Vordrucks aus der Liste, wie anlage-n-2025"),
+                      "part", PART))));
 
   private final LawLibrary library;
   private final QuestionTokens tokens;
@@ -88,6 +99,8 @@ class LawTools {
                         access.taxYear(), string(arguments, "law"), string(arguments, "provision")),
                     part,
                     " Lies einen einzelnen Absatz mit provision wie \"§ 52 Abs. 34\"."));
+        case READ_OFFICIAL_FORM ->
+            found(part(library.officialForm(access.taxYear(), string(arguments, "form")), part, ""));
         default -> guidance(access, string(arguments, "reference"), part);
       };
     } catch (NotFound e) {

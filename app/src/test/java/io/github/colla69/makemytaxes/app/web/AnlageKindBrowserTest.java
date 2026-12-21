@@ -105,6 +105,55 @@ class AnlageKindBrowserTest {
   }
 
   @Test
+  void aStartedChildWithoutTheIdentificationNumberShowsTheMissingField() {
+    Page page = browser.newPage();
+    String returnUrl = newReturn(page.request(), "2025");
+
+    page.request()
+        .post(
+            returnUrl + "/forms/" + AnlageKind.ID,
+            RequestOptions.create()
+                .setForm(
+                    FormData.create()
+                        .set("child1-firstName", "Made-up Kind")
+                        .set("child1-birthDate", "15.11.2025")));
+
+    page.navigate(returnUrl + "/forms/" + AnlageKind.ID);
+    assertThat(page.locator("#missing")).containsText("Kind 1: Identifikationsnummer des Kindes");
+    assertThat(page.locator("#missing")).containsText("Kind 1: Kindschaftsverhältnis zu Ihnen");
+    assertThat(page.locator("#missing")).not().containsText("Familienkasse");
+    assertThat(kindTab(page)).not().hasClass(java.util.regex.Pattern.compile("\\bdone\\b"));
+
+    page.navigate(returnUrl + "/review");
+    Locator form = page.locator(".review-form").filter(new Locator.FilterOptions().setHasText("Anlage Kind"));
+    assertThat(form.locator(".warning")).containsText("Identifikationsnummer des Kindes");
+    assertThat(form.locator(".review-notes")).containsText("Die Identifikationsnummer fehlt");
+  }
+
+  @Test
+  void aReturnWithoutAChildShowsNoMissingField() {
+    Page page = browser.newPage();
+    String returnUrl = newReturn(page.request(), "2025");
+
+    page.request()
+        .post(
+            returnUrl + "/forms/" + AnlageKind.ID,
+            RequestOptions.create().setForm(FormData.create().set(AnlageKind.CHILD_COUNT, "1")));
+
+    page.navigate(returnUrl + "/forms/" + AnlageKind.ID);
+    assertThat(page.locator("#missing")).hasCount(0);
+
+    page.navigate(returnUrl + "/review");
+    Locator form = page.locator(".review-form").filter(new Locator.FilterOptions().setHasText("Anlage Kind"));
+    assertThat(form).hasCount(1);
+    assertThat(form.locator(".warning")).hasCount(0);
+  }
+
+  private static Locator kindTab(Page page) {
+    return page.locator("nav .tabs a").filter(new Locator.FilterOptions().setHasText("Anlage Kind"));
+  }
+
+  @Test
   void a2024ReturnHasNoAnlageKindAndKeepsTheCostWithoutAForm() {
     Page page = browser.newPage();
     String returnUrl = newReturn(page.request(), "2024");

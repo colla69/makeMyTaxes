@@ -19,6 +19,7 @@ services:
       # The assistant. See compose.yaml.
       MAKEMYTAXES_ASSISTANT_COMMAND: /opt/claude-code/claude
       CLAUDE_CONFIG_DIR: /claude-config
+      MAKEMYTAXES_ASSISTANT_EFFORT: ${MAKEMYTAXES_ASSISTANT_EFFORT:-medium}
       MAKEMYTAXES_LAW_PATH: /law
     env_file:
       - path: ${MAKEMYTAXES_ASSISTANT_TOKEN_FILE:-${HOME}/.config/makemytaxes/assistant.env}

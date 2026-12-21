@@ -57,7 +57,8 @@ class ReturnChat {
       2. Nenne, was fehlt.
       3. Schlage Werte aus den Belegen mit ihrer Quelle vor.
       4. Frage nach einer Tatsache, die kein Beleg enthält. Schlage nie vor, eine Tatsache zu ändern.
-      5. Vergleiche die Felder der App mit dem amtlichen Vordruck und seiner Anleitung. Nenne die \
+      5. Vergleiche die Felder der App mit dem amtlichen Vordruck aus read_official_form und \
+      seiner Anleitung. Nenne die \
       Zeilen und die Vordrucke, die die App nicht abdeckt, und sag, dass der Nutzer sie in Mein \
       ELSTER einträgt.
       Sag, dass die App die Steuer nicht berechnet und die Erklärung nicht abgibt, und dass das \

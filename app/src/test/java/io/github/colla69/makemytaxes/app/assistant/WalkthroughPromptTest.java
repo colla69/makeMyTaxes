@@ -21,7 +21,7 @@ class WalkthroughPromptTest {
         "3. Schlage Werte aus den Belegen mit ihrer Quelle vor.",
         "4. Frage nach einer Tatsache, die kein Beleg enthält. Schlage nie vor, eine Tatsache zu"
             + " ändern.",
-        "5. Vergleiche die Felder der App mit dem amtlichen Vordruck",
+        "5. Vergleiche die Felder der App mit dem amtlichen Vordruck aus read_official_form",
         "sag, dass der Nutzer sie in Mein ELSTER einträgt.");
   }
 

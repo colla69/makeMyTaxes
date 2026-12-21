@@ -83,6 +83,7 @@ class ClaudeCodeAssistantTest {
         List.of(
             "mcp__makemytaxes__read_document",
             "mcp__makemytaxes__read_forms",
+            "mcp__makemytaxes__read_return",
             "mcp__makemytaxes__propose_values",
             "mcp__makemytaxes__search_law",
             "mcp__makemytaxes__read_provision",

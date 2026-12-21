@@ -68,6 +68,20 @@ public class AssistantController {
     return conversation(returnId, model);
   }
 
+  /** The assistant goes through the whole return step by step, in the chat panel. */
+  @PostMapping("/returns/{returnId}/assistant/walkthrough")
+  String walkThrough(@PathVariable long returnId, Model model) {
+    checkOn(returnId);
+    try {
+      assistant.walkThroughReturn(returnId);
+    } catch (AssistantException e) {
+      model.addAttribute("error", "Der Assistent hat nicht geantwortet: " + e.getMessage());
+    } catch (RuntimeException e) {
+      model.addAttribute("error", "Der Assistent hat nicht geantwortet.");
+    }
+    return conversation(returnId, model);
+  }
+
   /** True if the review page offers the check by the assistant. */
   public boolean adviceOn(long returnId) {
     return assistant.onForReturn(returnId);

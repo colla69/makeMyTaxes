@@ -1,6 +1,7 @@
 package io.github.colla69.makemytaxes.core.form;
 
 import static io.github.colla69.makemytaxes.core.form.Field.optional;
+import static io.github.colla69.makemytaxes.core.form.Field.required;
 
 import io.github.colla69.makemytaxes.core.GermanFormats;
 import io.github.colla69.makemytaxes.core.expense.Expense;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -51,19 +53,35 @@ public final class AnlageKind implements FormModule {
 
   private static final String PERIOD = "Zeitraum vom–bis, zum Beispiel 01.01.2025–31.12.2025.";
 
+  private static final String CHILD_BENEFIT = "childBenefit";
+  private static final String RESIDENCE = "residence";
+  private static final String RELATION = "relation";
+
+  /**
+   * The fields that every started child needs: the entries of lines 4 to 10 of the official Anlage
+   * Kind 2025 that the app covers. The family office of line 7 and a residence abroad (line 9) are
+   * not among them.
+   */
+  static final Set<String> MANDATORY =
+      Set.of(TAX_ID, FIRST_NAME, BIRTH_DATE, CHILD_BENEFIT, RESIDENCE, RELATION);
+
   /** The fields of one child, in the order of the form. */
   private static final List<Spec> CHILD_FIELDS =
       List.of(
-          new Spec(TAX_ID, "Identifikationsnummer des Kindes", Kind.TAX_ID, ""),
+          new Spec(TAX_ID, "Identifikationsnummer des Kindes", Kind.TAX_ID,
+              "Voraussetzung für die Freibeträge nach § 32 Abs. 6 EStG und den Entlastungsbetrag"
+                  + " nach § 24b EStG (§ 32 Abs. 6 Satz 12, § 24b Abs. 1 Satz 4 EStG). Eine später"
+                  + " vergebene Nummer wirkt zurück (§ 32 Abs. 6 Satz 14, § 24b Abs. 1 Satz 6"
+                  + " EStG)."),
           new Spec(FIRST_NAME, "Vorname, ggf. abweichender Familienname", Kind.TEXT, ""),
           new Spec(BIRTH_DATE, "Geburtsdatum", Kind.DATE,
               "Ein Kind zählt ab dem Monat seiner Geburt (§ 32 Abs. 3 EStG)."),
-          new Spec("childBenefit", "Anspruch auf Kindergeld oder vergleichbare Leistungen (EUR)",
+          new Spec(CHILD_BENEFIT, "Anspruch auf Kindergeld oder vergleichbare Leistungen (EUR)",
               Kind.MONEY, ""),
           new Spec("familyOffice", "Zuständige Familienkasse", Kind.TEXT, ""),
-          new Spec("residence", "Wohnsitz im Inland vom–bis, ggf. abweichende Adresse", Kind.TEXT,
+          new Spec(RESIDENCE, "Wohnsitz im Inland vom–bis, ggf. abweichende Adresse", Kind.TEXT,
               PERIOD),
-          new Spec("relation", "Kindschaftsverhältnis zu Ihnen", Kind.CHILD_RELATION, ""),
+          new Spec(RELATION, "Kindschaftsverhältnis zu Ihnen", Kind.CHILD_RELATION, ""),
           new Spec("otherParent", "Anderer Elternteil: Name, Vorname", Kind.TEXT, ""),
           new Spec("otherParentBirthDate", "Anderer Elternteil: Geburtsdatum", Kind.DATE, ""),
           new Spec("otherParentPeriod", "Kindschaftsverhältnis zum anderen Elternteil vom–bis",
@@ -142,9 +160,17 @@ public final class AnlageKind implements FormModule {
     List<Field> fields = new ArrayList<>();
     fields.add(countField());
     for (int child = 1; child <= childCount(answers); child++) {
-      fields.addAll(childFields(child));
+      fields.addAll(childFields(child, isStarted(answers, child)));
     }
     return fields;
+  }
+
+  /**
+   * A child is started when one of its fields has a value. Only a started child has mandatory
+   * fields, so a return without a child misses nothing, though the form has one block by default.
+   */
+  static boolean isStarted(Answers answers, int child) {
+    return CHILD_FIELDS.stream().anyMatch(spec -> answers.has(fieldId(child, spec.id())));
   }
 
   @Override
@@ -160,7 +186,7 @@ public final class AnlageKind implements FormModule {
     if (child < 1 || child > MAX_CHILDREN) {
       return Optional.empty();
     }
-    return childFields(child).stream().filter(field -> field.id().equals(fieldId)).findFirst();
+    return childFields(child, false).stream().filter(field -> field.id().equals(fieldId)).findFirst();
   }
 
   /** The ID of a field of one child, for example {@code child2-birthDate}. */
@@ -255,6 +281,20 @@ public final class AnlageKind implements FormModule {
             + " sind (§ 31 Satz 4 EStG).");
     notes.add(uncovered());
     for (int child = 1; child <= childCount(answers); child++) {
+      if (isStarted(answers, child) && !answers.has(fieldId(child, TAX_ID))) {
+        notes.add(
+            "Kind "
+                + child
+                + ": Die Identifikationsnummer fehlt. Für ein Kind, das steuerpflichtig ist,"
+                + " gibt es ohne sie die Freibeträge nach § 32 Abs. 6 EStG und den"
+                + " Entlastungsbetrag nach § 24b EStG nicht (§ 32 Abs. 6 Satz 12, § 24b Abs. 1"
+                + " Satz 4 EStG). Ein Kind, das nicht steuerpflichtig ist, wird auf andere"
+                + " geeignete Weise identifiziert (§ 32 Abs. 6 Satz 13, § 24b Abs. 1 Satz 5"
+                + " EStG). Hat das Kind noch keine Nummer, etwa weil es"
+                + " spät im Jahr geboren ist, machen Sie die übrigen Angaben schon: Eine später"
+                + " vergebene Nummer wirkt zurück (§ 32 Abs. 6 Satz 14, § 24b Abs. 1 Satz 6"
+                + " EStG).");
+      }
       monthsNote(answers, child).ifPresent(notes::add);
       if (Kind.YES.equals(answers.text(fieldId(child, HOUSEHOLD_COMMUNITY)))) {
         notes.add(
@@ -302,7 +342,10 @@ public final class AnlageKind implements FormModule {
         + " Pflegeversicherung des Kindes, Übertragung auf Stief- oder Großeltern, Anlage K,"
         + " Zusammenveranlagung, Sonderbedarf bei Berufsausbildung, Schulgeld, Pauschbeträge für"
         + " Menschen mit Behinderung und für Hinterbliebene, Fahrtkostenpauschale"
-        + (lines.isEmpty() ? "." : " (Zeilen " + lines + ").");
+        + (lines.isEmpty() ? "." : " (Zeilen " + lines + ").")
+        + " Ein Kind, das nicht steuerpflichtig ist, wird statt durch die Identifikationsnummer in"
+        + " anderer geeigneter Weise identifiziert (§ 32 Abs. 6 Satz 13, § 24b Abs. 1 Satz 5 EStG)."
+        + " Diesen Fall deckt die App nicht ab.";
   }
 
   /** § 32(3) EStG: a child counts from the month of its birth, and while it is under 18. */
@@ -470,10 +513,14 @@ public final class AnlageKind implements FormModule {
                 + " dann erscheint ein Block je Kind.");
   }
 
-  private List<Field> childFields(int child) {
+  private List<Field> childFields(int child, boolean started) {
     List<Field> fields = new ArrayList<>();
     for (Spec spec : CHILD_FIELDS) {
-      Field field = optional(spec.id(), "", layout.line(spec.id()), spec.label(), spec.kind());
+      String line = layout.line(spec.id());
+      Field field =
+          started && MANDATORY.contains(spec.id())
+              ? required(spec.id(), "", line, spec.label(), spec.kind())
+              : optional(spec.id(), "", line, spec.label(), spec.kind());
       if (!spec.help().isEmpty()) {
         field = field.withHelp(spec.help());
       }

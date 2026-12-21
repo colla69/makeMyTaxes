@@ -252,4 +252,75 @@ class AnlageKindTest {
 
     assertThat(form(2025).check(answers)).isNotEmpty();
   }
+
+  /**
+   * The official Anlage Kind 2025 asks in lines 4 to 10 for the identification number, the first
+   * name, the date of birth, the claim to Kindergeld, the residence and the relation of each child.
+   * § 32 Abs. 6 Satz 12 and § 24b Abs. 1 Satz 4 EStG make the identification number a condition of
+   * the allowances and of the relief for single parents.
+   */
+  @Test
+  void aStartedChildMissesEachMandatoryFieldOfLines4To10() {
+    Answers answers =
+        answers(
+            AnlageKind.CHILD_COUNT, "2",
+            AnlageKind.fieldId(2, "familyOffice"), "Made-up Familienkasse");
+
+    assertThat(form(2025).missing(answers))
+        .extracting(Field::id)
+        .containsExactlyInAnyOrder(
+            "child2-taxId",
+            "child2-firstName",
+            "child2-birthDate",
+            "child2-childBenefit",
+            "child2-residence",
+            "child2-relation");
+  }
+
+  @Test
+  void aChildWithEachMandatoryFieldMissesNothing() {
+    Answers answers =
+        answers(
+            AnlageKind.fieldId(1, AnlageKind.TAX_ID), "86402715392", // privacy-scan:allow made up
+            AnlageKind.fieldId(1, AnlageKind.FIRST_NAME), "Made-up",
+            AnlageKind.fieldId(1, AnlageKind.BIRTH_DATE), "01.02.2020",
+            AnlageKind.fieldId(1, "childBenefit"), "3.060,00",
+            AnlageKind.fieldId(1, "residence"), "01.01.2025–31.12.2025",
+            AnlageKind.fieldId(1, "relation"), "1");
+
+    assertThat(form(2025).missing(answers)).isEmpty();
+  }
+
+  /** The form is part of every 2025 return and has one child block by default. */
+  @Test
+  void aReturnWithoutAChildMissesNothing() {
+    assertThat(form(2025).missing(answers())).isEmpty();
+    assertThat(form(2025).missing(answers(AnlageKind.CHILD_COUNT, "1"))).isEmpty();
+  }
+
+  /**
+   * § 32 Abs. 6 Satz 14 and § 24b Abs. 1 Satz 6 EStG, version of 30.06.2025: a number given later
+   * works backwards, so the review says so and the rest of the return goes on.
+   */
+  @Test
+  void aStartedChildWithoutTheNumberGetsANoteThatALaterNumberWorksBackwards() {
+    Answers answers = answers(AnlageKind.fieldId(1, AnlageKind.FIRST_NAME), "Made-up");
+
+    assertThat(form(2025).notes(answers, List.of()))
+        .anyMatch(
+            note ->
+                note.startsWith("Kind 1: Die Identifikationsnummer fehlt")
+                    && note.contains("Für ein Kind, das steuerpflichtig ist,")
+                    && note.contains("§ 32 Abs. 6 Satz 13, § 24b Abs. 1 Satz 5 EStG")
+                    && note.contains("§ 32 Abs. 6 Satz 14, § 24b Abs. 1 Satz 6 EStG"));
+    assertThat(form(2025).notes(answers(), List.of()))
+        .noneMatch(note -> note.contains("Identifikationsnummer fehlt"));
+  }
+
+  /** § 32 Abs. 6 Satz 13 and § 24b Abs. 1 Satz 5 EStG: the app leaves this case out. */
+  @Test
+  void theNotesNameAChildThatIsNotLiableToTaxAsUncovered() {
+    assertThat(form(2025).notes(answers(), List.of()))
+        .anyMatch(note -> note.contains("§ 32 Abs. 6 Satz 13, § 24b Abs. 1 Satz 5 EStG"));
+  }
 }

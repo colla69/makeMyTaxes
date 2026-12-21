@@ -93,7 +93,10 @@ class ReturnStateTool {
         .append(" von ")
         .append(person)
         .append("\n");
-    appendFilingCheck(text, FilingCheck.of(pack, forms.answers(returnId, FilingCheckForm.ID)));
+    appendFilingCheck(
+        text,
+        FilingCheck.of(pack, forms.answers(returnId, FilingCheckForm.ID)),
+        stored.taxYear().value());
     appendMissing(text, returnId, Forms.of(stored.taxYear()));
     appendExpenses(text, expenses.expensesOf(returnId));
     appendWithoutReceipt(text, stated);
@@ -110,7 +113,8 @@ class ReturnStateTool {
     text.append("\n");
   }
 
-  private static void appendFilingCheck(StringBuilder text, FilingCheck.Result result) {
+  private static void appendFilingCheck(
+      StringBuilder text, FilingCheck.Result result, int year) {
     text.append("## Prüfung der Abgabepflicht\n")
         .append("- Ergebnis: ")
         .append(
@@ -129,11 +133,23 @@ class ReturnStateTool {
     text.append("- Frist bei Pflicht: ")
         .append(GermanFormats.format(result.mandatoryDeadline()))
         .append(LocalDate.now().isAfter(result.mandatoryDeadline()) ? ", schon abgelaufen" : "")
-        .append(" (§ 149 Abs. 2 AO, Art. 97 § 36 Abs. 3 EGAO, § 108 Abs. 3 AO)")
+        .append(" (")
+        .append(mandatoryDeadlineSources(year))
+        .append(")")
         .append("\n- Frist bei freiwilliger Abgabe: ")
         .append(GermanFormats.format(result.voluntaryDeadline()))
         .append(" (§ 169 Abs. 2 Nr. 2 und § 170 Abs. 1 AO)\n")
         .append(FILING_CHECK_SCOPE);
+  }
+
+  /**
+   * Art. 97 § 36 Abs. 3 EGAO extends the period of § 149 Abs. 2 AO only for 2022 (nine months) and
+   * 2023 (eight months).
+   */
+  private static String mandatoryDeadlineSources(int year) {
+    return year == 2022 || year == 2023
+        ? "§ 149 Abs. 2 AO, Art. 97 § 36 Abs. 3 EGAO, § 108 Abs. 3 AO"
+        : "§ 149 Abs. 2 AO, § 108 Abs. 3 AO";
   }
 
   private static String reason(FilingCheck.Reason reason) {

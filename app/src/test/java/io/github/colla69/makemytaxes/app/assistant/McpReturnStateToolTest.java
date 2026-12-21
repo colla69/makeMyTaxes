@@ -134,6 +134,9 @@ class McpReturnStateToolTest {
         "the limit of the filing check: " + text);
     assertTrue(text.contains("(§ 169 Abs. 2 Nr. 2 und § 170 Abs. 1 AO)"), text);
     assertTrue(
+        text.contains("(§ 149 Abs. 2 AO, Art. 97 § 36 Abs. 3 EGAO, § 108 Abs. 3 AO)"),
+        "the extended period of 2022: " + text);
+    assertTrue(
         text.contains("Bruttoarbeitslohn (EUR) [" + AnlageN.ID + "/grossWage]"),
         "a required field without a value: " + text);
     assertTrue(

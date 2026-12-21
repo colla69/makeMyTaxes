@@ -99,7 +99,7 @@ class FormTools {
   }
 
   /** A line on the form, or the legal source of a question that is on no form. */
-  private static String line(String line) {
+  static String line(String line) {
     if (line.isBlank()) {
       return "ohne Zeile";
     }

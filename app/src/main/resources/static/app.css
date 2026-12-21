@@ -563,9 +563,15 @@ body:has(#assistant-chat) {
   margin-left: 2rem;
 }
 
-.assistant-messages .from-assistant {
+.assistant-messages .from-assistant,
+.assistant-messages .assistant-writing {
   background: #eef6ef;
   margin-right: 2rem;
+}
+
+.assistant-reading {
+  color: #555b61;
+  font-style: italic;
 }
 
 .assistant-ask textarea {

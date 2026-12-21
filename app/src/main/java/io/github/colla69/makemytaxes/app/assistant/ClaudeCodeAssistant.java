@@ -1,8 +1,10 @@
 package io.github.colla69.makemytaxes.app.assistant;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -89,6 +91,12 @@ class ClaudeCodeAssistant implements Assistant {
 
   @Override
   public String ask(String prompt, DocumentAccess access) throws AssistantException {
+    return ask(prompt, access, Progress.NONE);
+  }
+
+  @Override
+  public String ask(String prompt, DocumentAccess access, Progress progress)
+      throws AssistantException {
     Path executable =
         executable().orElseThrow(() -> new AssistantException("Claude Code is not installed."));
     if (token().isBlank()) {
@@ -102,7 +110,7 @@ class ClaudeCodeAssistant implements Assistant {
       throw new AssistantException("Claude Code did not start.", e);
     }
     try {
-      return answer(process, prompt);
+      return answer(process, prompt, progress);
     } finally {
       process.destroyForcibly();
     }
@@ -126,7 +134,9 @@ class ClaudeCodeAssistant implements Assistant {
                 "--effort",
                 settings.effort(),
                 "--output-format",
-                "text",
+                "stream-json",
+                "--verbose",
+                "--include-partial-messages",
                 "--restricted",
                 "--strict-mcp-config",
                 "--disable-slash-commands",
@@ -169,12 +179,13 @@ class ClaudeCodeAssistant implements Assistant {
     return builder;
   }
 
-  private String answer(Process process, String prompt) throws AssistantException {
+  private String answer(Process process, String prompt, Progress progress)
+      throws AssistantException {
     // Both pipes run in the background, so the timeout also covers a process that does not read.
     CompletableFuture<Void> input =
         CompletableFuture.runAsync(() -> writeAll(process, prompt));
-    CompletableFuture<String> output =
-        CompletableFuture.supplyAsync(() -> readAll(process.getInputStream()));
+    CompletableFuture<Optional<String>> output =
+        CompletableFuture.supplyAsync(() -> readStream(process.getInputStream(), progress));
     try {
       if (!process.waitFor(settings.timeout().toMillis(), TimeUnit.MILLISECONDS)) {
         throw new AssistantException("Claude Code did not answer in time.");
@@ -183,7 +194,10 @@ class ClaudeCodeAssistant implements Assistant {
         throw new AssistantException("Claude Code ended with code " + process.exitValue() + ".");
       }
       input.get(10, TimeUnit.SECONDS);
-      return output.get(10, TimeUnit.SECONDS).strip();
+      return output
+          .get(10, TimeUnit.SECONDS)
+          .map(String::strip)
+          .orElseThrow(() -> new AssistantException("Claude Code gave no answer."));
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new AssistantException("The wait for Claude Code stopped.", e);
@@ -200,12 +214,28 @@ class ClaudeCodeAssistant implements Assistant {
     }
   }
 
-  private static String readAll(InputStream stream) {
-    try (stream) {
-      return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+  /**
+   * Hands each part of the stream to the progress while it comes, and gives the complete answer
+   * of the result line. The stream holds the prompt and the answer, so no line reaches a log.
+   */
+  private static Optional<String> readStream(InputStream stream, Progress progress) {
+    Optional<String> answer = Optional.empty();
+    try (BufferedReader lines =
+        new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = lines.readLine()) != null) {
+        switch (AnswerStream.event(line).orElse(null)) {
+          case AnswerStream.Text text -> progress.written(text.part());
+          case AnswerStream.ToolCall call -> progress.reading(call.label());
+          case AnswerStream.Answer complete -> answer = Optional.of(complete.text());
+          case AnswerStream.Failure failure -> answer = Optional.empty();
+          case null -> {}
+        }
+      }
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+    return answer;
   }
 
   private String token() {

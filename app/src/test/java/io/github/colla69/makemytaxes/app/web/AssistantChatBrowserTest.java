@@ -113,6 +113,7 @@ class AssistantChatBrowserTest {
     fake().setAvailable(true);
     fake().setAnswer("Made-up answer");
     fake().setDelay(Duration.ZERO);
+    fake().answerInParts("", "", List.of());
   }
 
   @Test
@@ -219,6 +220,58 @@ class AssistantChatBrowserTest {
     assertTrue(prompt.contains("Nutzer: Made-up question about the commute"), prompt);
     assertTrue(prompt.contains("Assistent: Made-up answer about the commute"), prompt);
     assertTrue(prompt.endsWith("Made-up follow-up\n"), prompt);
+  }
+
+  @Test
+  void theAnswerShowsWhileTheAssistantWritesItAndTheStoredMessageHoldsAllOfIt() {
+    MadeUpReturn open = addReturn();
+    household.switchAssistant(open.personId(), true);
+    fake()
+        .answerInParts(
+            "Made-up text before the tool call.",
+            "liest § 32 EStG",
+            List.of("Made-up first part. ", "Made-up second part."));
+    Page page = browser.newPage();
+    page.navigate(returnPage(open));
+
+    Locator panel = page.locator("#assistant-chat");
+    panel.getByLabel("Frage an den Assistenten").fill("Made-up question in parts");
+    button(panel, "Fragen").click();
+
+    // The first part shows before the second part arrives, with the source that the assistant
+    // reads. The text before the tool call is not part of the answer, so it shows no more.
+    assertThat(panel.locator(".from-user")).hasText("Made-up question in parts");
+    assertThat(panel.locator(".assistant-writing")).hasText("Made-up first part.");
+    assertThat(panel.locator(".assistant-reading")).hasText("liest § 32 EStG");
+    assertThat(panel.locator("#assistant-working")).hasClass(Pattern.compile("htmx-request"));
+    assertThat(button(panel, "Fragen")).isDisabled();
+    assertThat(panel.locator(".from-assistant")).hasCount(0);
+
+    fake().sendTheRest();
+    assertThat(panel.locator(".from-assistant"))
+        .hasText("Made-up first part. Made-up second part.");
+    assertThat(panel.locator(".assistant-writing")).hasCount(0);
+    assertThat(panel.getByLabel("Frage an den Assistenten")).isEmpty();
+
+    page.reload();
+    assertThat(panel.locator(".from-user")).hasText("Made-up question in parts");
+    assertThat(panel.locator(".from-assistant"))
+        .hasText("Made-up first part. Made-up second part.");
+  }
+
+  @Test
+  void aBrowserWithoutStreamsGetsTheCompleteAnswerThroughHtmxAsBefore() {
+    MadeUpReturn open = addReturn();
+    household.switchAssistant(open.personId(), true);
+    fake().setAnswer("Made-up complete answer");
+    Page page = browser.newPage();
+    page.navigate(returnPage(open));
+    // htmx sends the question as before when the stream of the panel is not there.
+    page.evaluate("window.ReadableStream = undefined");
+
+    ask(page.locator("#assistant-chat"), "Made-up question without the stream");
+
+    assertThat(page.locator("#assistant-chat .from-assistant")).hasText("Made-up complete answer");
   }
 
   @Test

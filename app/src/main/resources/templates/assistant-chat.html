@@ -21,7 +21,8 @@
 
     <!-- htmx swaps this part with the answer. Only the part with the messages scrolls, so the
          question field stays at the bottom of the column. -->
-    <div th:fragment="conversation" id="assistant-conversation">
+    <div th:fragment="conversation" id="assistant-conversation"
+         th:attr="data-conversation=@{/returns/{id}/assistant(id=${returnId})}">
       <div class="assistant-scroll">
       <ol class="assistant-messages">
         <li th:each="message : ${messages}"
@@ -94,6 +95,7 @@
         <p>
           <button>Fragen</button>
           <span id="assistant-working" class="htmx-indicator">Der Assistent arbeitet …</span>
+          <span class="assistant-reading" aria-live="polite"></span>
         </p>
       </form>
     </div>

@@ -17,4 +17,36 @@ public interface Assistant {
    * each document that it reads leaves the machine too.
    */
   String ask(String prompt, DocumentAccess access) throws AssistantException;
+
+  /**
+   * The same as {@link #ask(String, DocumentAccess)}, and the progress hears the answer while the
+   * assistant writes it. An assistant that cannot stream gives only the complete answer.
+   */
+  default String ask(String prompt, DocumentAccess access, Progress progress)
+      throws AssistantException {
+    return ask(prompt, access);
+  }
+
+  /**
+   * Hears an answer while the assistant writes it. The parts hold the answer, so a progress must
+   * not log them or write them to a file.
+   */
+  interface Progress {
+
+    /** Hears nothing, for a caller that waits for the complete answer. */
+    Progress NONE =
+        new Progress() {
+          @Override
+          public void written(String part) {}
+
+          @Override
+          public void reading(String source) {}
+        };
+
+    /** The next part of the text. */
+    void written(String part);
+
+    /** The assistant reads a source, in the words of the panel, such as "liest § 32 EStG". */
+    void reading(String source);
+  }
 }

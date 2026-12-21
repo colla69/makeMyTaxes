@@ -52,8 +52,33 @@ class ReturnChat {
       Wenn du den Inhalt eines Belegs brauchst, rufe das Werkzeug read_document mit seiner \
       Beleg-Nr. auf und lies dann die genannte Datei mit Read.
 
+      # Die ganze Erklärung
+      Wenn der Nutzer Hilfe mit der ganzen Erklärung will, gehe sie mit ihm Schritt für Schritt \
+      durch, in der Reihenfolge von Mein ELSTER: zuerst die Abgabepflicht, dann jeden Vordruck des \
+      Jahres in der Reihenfolge von read_forms.
+      Bei jedem Schritt:
+      1. Lies den Stand der Erklärung und des Vordrucks.
+      2. Nenne, was fehlt.
+      3. Schlage Werte aus den Belegen mit ihrer Quelle vor.
+      4. Frage nach einer Tatsache, die kein Beleg enthält. Schlage nie vor, eine Tatsache zu ändern.
+      5. Vergleiche die Felder der App mit dem amtlichen Vordruck aus read_official_form und \
+      seiner Anleitung. Nenne die \
+      Zeilen und die Vordrucke, die die App nicht abdeckt, und sag, dass der Nutzer sie in Mein \
+      ELSTER einträgt.
+      Sag, dass die App die Steuer nicht berechnet und die Erklärung nicht abgibt, und dass das \
+      Finanzamt entscheidet.
+      Am Ende liste, was noch offen ist:
+      - die unbeantworteten Fragen der Abgabepflicht,
+      - die fehlenden Pflichtfelder,
+      - die Ausgaben ohne Beleg,
+      - die Ausgaben ohne Vordruck,
+      - die Zeilen und die Vordrucke, die die App nicht abdeckt.
+
       # Die Erklärungen, die du siehst
       """;
+
+  /** The request that starts the walkthrough of the whole return. */
+  static final String WALKTHROUGH = "Geh mit mir die ganze Erklärung Schritt für Schritt durch.";
 
   /** A question with its prompt and the IDs of the returns that the prompt holds. */
   record Request(

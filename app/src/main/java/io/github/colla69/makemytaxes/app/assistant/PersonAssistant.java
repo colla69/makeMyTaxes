@@ -52,6 +52,14 @@ public class PersonAssistant {
   }
 
   /**
+   * Goes through the whole return step by step, in the order of Mein ELSTER. The request and the
+   * answer join the conversation.
+   */
+  public String walkThroughReturn(long returnId) throws AssistantException {
+    return askAboutReturn(returnId, ReturnChat.WALKTHROUGH);
+  }
+
+  /**
    * Checks the return for the best legal result within the facts. Each tip has a source, and the
    * tips join the conversation.
    */

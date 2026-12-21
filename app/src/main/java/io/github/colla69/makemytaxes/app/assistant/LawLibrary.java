@@ -10,7 +10,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -48,6 +50,7 @@ class LawLibrary {
   private static final Pattern ONE_PARAGRAPH =
       Pattern.compile("(§\\s*\\S+)\\s+(?:Abs\\.|Absatz)\\s*([0-9]+[a-z]?)");
   private static final Pattern GUIDANCE_ID = Pattern.compile("[a-z0-9-]+");
+  private static final Pattern FORM_ROW = Pattern.compile("\\| `([a-z0-9-]+)\\.pdf` \\|([^|]+)\\|.*");
 
   private final Path root;
 
@@ -259,6 +262,65 @@ class LawLibrary {
       }
       default -> throw new NotFound("Keine amtliche Quelle druckt " + id + " bisher. " + entry[6]);
     };
+  }
+
+  /**
+   * The text of an official form of the year from {@code law/forms/<year>/}, with the line numbers
+   * that the form prints. Without a name, the forms of the year with their titles from the README of
+   * the folder. A name is only taken if it is one of the files of the folder.
+   */
+  String officialForm(TaxYear year, String name) throws NotFound {
+    Path folder = root.resolve("forms").resolve(String.valueOf(year.value()));
+    Map<String, String> forms = forms(folder);
+    if (forms.isEmpty()) {
+      throw new NotFound(
+          "Die Rechtsbibliothek hat keine amtlichen Vordrucke für " + year.value() + ". Das ist eine Lücke.");
+    }
+    String wanted = name == null ? "" : name.strip().replaceFirst("\\.pdf$", "");
+    if (!wanted.isEmpty() && forms.containsKey(wanted)) {
+      return forms.get(wanted) + "\nDatei: law/forms/" + year.value() + "/" + wanted + ".pdf\n---\n"
+          + FormPdf.text(folder.resolve(wanted + ".pdf"));
+    }
+    StringBuilder list = new StringBuilder();
+    if (!wanted.isEmpty()) {
+      list.append("Den Vordruck ").append(wanted).append(" hat die Rechtsbibliothek für ")
+          .append(year.value()).append(" nicht. Das ist eine Lücke.\n");
+    }
+    list.append("Die amtlichen Vordrucke ").append(year.value()).append(" in der Rechtsbibliothek:\n");
+    forms.forEach((file, title) -> list.append(file).append(": ").append(title).append("\n"));
+    if (!wanted.isEmpty()) {
+      throw new NotFound(list.toString());
+    }
+    return list.toString();
+  }
+
+  /** The names of the PDF files of the folder, without .pdf, with their titles from the README. */
+  private static Map<String, String> forms(Path folder) {
+    Map<String, String> forms = new TreeMap<>();
+    if (!Files.isDirectory(folder)) {
+      return forms;
+    }
+    Map<String, String> titles = new TreeMap<>();
+    Path readme = folder.resolve("README.md");
+    if (Files.isRegularFile(readme)) {
+      for (String line : lines(readme)) {
+        var row = FORM_ROW.matcher(line);
+        if (row.matches()) {
+          titles.put(row.group(1), row.group(2).strip());
+        }
+      }
+    }
+    try (var files = Files.list(folder)) {
+      files
+          .map(file -> file.getFileName().toString())
+          .filter(file -> file.endsWith(".pdf"))
+          .map(file -> file.substring(0, file.length() - ".pdf".length()))
+          .filter(file -> GUIDANCE_ID.matcher(file).matches())
+          .forEach(file -> forms.put(file, titles.getOrDefault(file, file)));
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    return forms;
   }
 
   /** The pages of the handbook in the folder of the annex page of a letter. */

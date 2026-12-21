@@ -51,6 +51,41 @@ final class Definition2025 {
           Map.entry("WORK_TRAINING", "60"),
           Map.entry("WORK_OTHER", "62"));
 
+  /**
+   * Anlage Kind 2025, marks 2025AnlKind021NET to 2025AnlKind024NET, September 2025. The source is
+   * named in {@code AnlageKindTest}.
+   */
+  static final Map<String, String> ANLAGE_KIND_LINES =
+      Map.ofEntries(
+          Map.entry(AnlageKind.TAX_ID, "4"),
+          Map.entry(AnlageKind.FIRST_NAME, "5"),
+          Map.entry(AnlageKind.BIRTH_DATE, "6"),
+          Map.entry("childBenefit", "6"),
+          Map.entry("familyOffice", "7"),
+          Map.entry("residence", "8"),
+          Map.entry("relation", "10"),
+          Map.entry("otherParent", "11"),
+          Map.entry("otherParentBirthDate", "11"),
+          Map.entry("otherParentPeriod", "11"),
+          Map.entry("otherParentAddress", "12"),
+          Map.entry(AnlageKind.FULL_ALLOWANCES, "39"),
+          Map.entry("maintenanceAdvance", "40"),
+          Map.entry("fullCareAllowance", "41"),
+          Map.entry("registeredWithMe", "45"),
+          Map.entry("benefitPaid", "46"),
+          Map.entry(AnlageKind.OTHER_ADULT_REGISTERED, "47"),
+          Map.entry(AnlageKind.HOUSEHOLD_COMMUNITY, "48"),
+          Map.entry("otherAdultName", "49"),
+          Map.entry("otherAdultRelation", "50"),
+          Map.entry("childcareCost", "67"),
+          Map.entry("childcareRefund", "68"),
+          Map.entry("commonHousehold", "69"),
+          Map.entry("myHousehold", "70"),
+          Map.entry("otherHousehold", "71"),
+          Map.entry("childcareBorne", "72"),
+          Map.entry(AnlageKind.CHILDCARE_SHARE, "73"),
+          Map.entry(AnlageKind.UNCOVERED, "9, 13 bis 38, 42 bis 44 und 51 bis 66"));
+
   private Definition2025() {}
 
   static YearDefinition of(YearPack pack) {
@@ -59,6 +94,8 @@ final class Definition2025 {
         pack,
         certificate,
         Map.of(
+            AnlageKind.ID,
+            new FormLayout(List.of(), ANLAGE_KIND_LINES, certificate),
             MainForm.ID,
             new FormLayout(
                 List.of(Sections.GENERAL, Sections.BANK, Sections.BENEFITS, Sections.NOTES),

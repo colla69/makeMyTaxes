@@ -184,6 +184,11 @@ class McpDocumentToolTest {
                 + " Regel nicht aus dem Gedächtnis."),
         prompt);
     assertTrue(prompt.contains("read_forms"), prompt);
+    assertTrue(
+        prompt.contains(
+            "Für eine Zeile oder einen Vordruck, die read_forms nicht zeigt, liest du den amtlichen"
+                + " Vordruck des Jahres mit read_official_form."),
+        prompt);
   }
 
   @Test

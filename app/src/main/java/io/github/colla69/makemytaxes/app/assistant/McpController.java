@@ -49,7 +49,8 @@ class McpController {
 
   private static final List<Map<String, Object>> TOOLS =
       Stream.concat(
-              Stream.of(TOOL, FormTools.DEFINITION, FieldProposals.DEFINITION),
+              Stream.of(
+                  TOOL, FormTools.DEFINITION, ReturnStateTool.DEFINITION, FieldProposals.DEFINITION),
               LawTools.DEFINITIONS.stream())
           .toList();
 
@@ -57,17 +58,20 @@ class McpController {
   private final DocumentStore documents;
   private final LawTools lawTools;
   private final FormTools formTools;
+  private final ReturnStateTool returnState;
   private final FieldProposals proposals;
 
   /** The tools that the MCP server offers, besides the document tool. */
   @Component
-  record Tools(LawTools law, FormTools forms, FieldProposals proposals) {}
+  record Tools(
+      LawTools law, FormTools forms, ReturnStateTool returnState, FieldProposals proposals) {}
 
   McpController(QuestionTokens tokens, DocumentStore documents, Tools tools) {
     this.tokens = tokens;
     this.documents = documents;
     this.lawTools = tools.law();
     this.formTools = tools.forms();
+    this.returnState = tools.returnState();
     this.proposals = tools.proposals();
   }
 
@@ -119,6 +123,9 @@ class McpController {
     }
     if (FormTools.READ_FORMS.equals(name)) {
       return formTools.call(access);
+    }
+    if (ReturnStateTool.READ_RETURN.equals(name)) {
+      return returnState.call(access);
     }
     if (FieldProposals.PROPOSE_VALUES.equals(name)) {
       return proposals.call(access, asMap(params.get("arguments")));

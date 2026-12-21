@@ -37,6 +37,10 @@ class ReturnChat {
 
       # Werkzeuge
       Die Vordrucke des Jahres mit ihren Feldern, Zeilen und Werten liest du mit read_forms.
+      Den Stand der Erklärung liest du mit read_return: die Prüfung der Abgabepflicht mit den \
+      offenen Fragen, die Pflichtfelder ohne Wert, die erfassten Ausgaben mit ihrem Nachweis und \
+      die Schätzungen der Werbungskosten und der Krankheitskosten. Lies ihn, bevor du sagst, was \
+      noch offen ist, oder eine erfasste Ausgabe bewertest.
       Du trägst nie selbst einen Wert ein. Wenn ein Wert aus einem Beleg oder aus einer Angabe des \
       Nutzers in ein Feld gehört, schlage ihn mit propose_values vor, mit seiner Quelle. Der Nutzer \
       bestätigt oder verwirft jeden Vorschlag. Für einen Beleg wie die Lohnsteuerbescheinigung \

@@ -1,0 +1,461 @@
+package io.github.colla69.makemytaxes.core.form;
+
+import static io.github.colla69.makemytaxes.core.form.Field.optional;
+
+import io.github.colla69.makemytaxes.core.GermanFormats;
+import io.github.colla69.makemytaxes.core.expense.Expense;
+import io.github.colla69.makemytaxes.core.expense.ExpenseTopic;
+import io.github.colla69.makemytaxes.core.expense.Money;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Anlage Kind, one block for each child, for a parent who is not assessed jointly. The lines come
+ * from the layout of the year, so a year without published forms has no line numbers. The module
+ * keeps the facts that the parent enters. It does not compute the allowances, the relief of
+ * § 24b EStG or the comparison of § 31 EStG: the tax office does that.
+ *
+ * <p>The rules cite the EStG in the versions of 30.06.2025 and 31.12.2025, which have the same
+ * wording for each provision used here.
+ */
+public final class AnlageKind implements FormModule {
+
+  public static final String ID = "anlage-kind";
+
+  /** The number of child blocks. */
+  public static final String CHILD_COUNT = "childCount";
+
+  public static final String TAX_ID = "taxId";
+  public static final String FIRST_NAME = "firstName";
+  public static final String BIRTH_DATE = "birthDate";
+  public static final String FULL_ALLOWANCES = "fullAllowances";
+  public static final String OTHER_ADULT_REGISTERED = "otherAdultRegistered";
+  public static final String HOUSEHOLD_COMMUNITY = "householdCommunity";
+  public static final String CHILDCARE_SHARE = "childcareShare";
+
+  /** The layout key of the lines that the module does not cover. */
+  static final String UNCOVERED = "uncovered";
+
+  static final String CHILDCARE = "Kinderbetreuungskosten";
+
+  private static final int MAX_CHILDREN = 20;
+
+  private static final Pattern ENTRY = Pattern.compile("child(\\d+)-(.+)");
+
+  private record Spec(String id, String label, Kind kind, String help) {}
+
+  private static final String PERIOD = "Zeitraum vom–bis, zum Beispiel 01.01.2025–31.12.2025.";
+
+  /** The fields of one child, in the order of the form. */
+  private static final List<Spec> CHILD_FIELDS =
+      List.of(
+          new Spec(TAX_ID, "Identifikationsnummer des Kindes", Kind.TAX_ID, ""),
+          new Spec(FIRST_NAME, "Vorname, ggf. abweichender Familienname", Kind.TEXT, ""),
+          new Spec(BIRTH_DATE, "Geburtsdatum", Kind.DATE,
+              "Ein Kind zählt ab dem Monat seiner Geburt (§ 32 Abs. 3 EStG)."),
+          new Spec("childBenefit", "Anspruch auf Kindergeld oder vergleichbare Leistungen (EUR)",
+              Kind.MONEY, ""),
+          new Spec("familyOffice", "Zuständige Familienkasse", Kind.TEXT, ""),
+          new Spec("residence", "Wohnsitz im Inland vom–bis, ggf. abweichende Adresse", Kind.TEXT,
+              PERIOD),
+          new Spec("relation", "Kindschaftsverhältnis zu Ihnen", Kind.CHILD_RELATION, ""),
+          new Spec("otherParent", "Anderer Elternteil: Name, Vorname", Kind.TEXT, ""),
+          new Spec("otherParentBirthDate", "Anderer Elternteil: Geburtsdatum", Kind.DATE, ""),
+          new Spec("otherParentPeriod", "Kindschaftsverhältnis zum anderen Elternteil vom–bis",
+              Kind.TEXT, PERIOD),
+          new Spec("otherParentAddress", "Anderer Elternteil: letzte bekannte Adresse", Kind.TEXT,
+              ""),
+          new Spec(FULL_ALLOWANCES,
+              "Voller Kinderfreibetrag und Freibetrag für Betreuung, Erziehung oder Ausbildung,"
+                  + " weil der andere Elternteil seiner Unterhaltspflicht nicht nachkommt",
+              Kind.YES_NO,
+              "§ 32 Abs. 6 Satz 6 EStG. Nicht für Zeiten mit Unterhaltsvorschuss (Satz 7)."),
+          new Spec("maintenanceAdvance", "Unterhaltsvorschuss gezahlt vom–bis", Kind.TEXT, PERIOD),
+          new Spec("fullCareAllowance",
+              "Voller Freibetrag für Betreuung, Erziehung oder Ausbildung, weil das minderjährige"
+                  + " Kind nicht beim anderen Elternteil gemeldet ist",
+              Kind.YES_NO, "§ 32 Abs. 6 Satz 8 EStG. Der andere Elternteil kann widersprechen."),
+          new Spec("registeredWithMe", "Entlastungsbetrag: Kind in meiner Wohnung gemeldet vom–bis",
+              Kind.TEXT, "§ 24b Abs. 1 EStG. " + PERIOD),
+          new Spec("benefitPaid", "Entlastungsbetrag: Kindergeld an mich ausgezahlt vom–bis",
+              Kind.TEXT, PERIOD),
+          new Spec(OTHER_ADULT_REGISTERED,
+              "In meiner Wohnung war eine weitere volljährige Person gemeldet, für die ich keinen"
+                  + " Anspruch auf Kindergeld oder Freibeträge habe",
+              Kind.YES_NO, "§ 24b Abs. 3 EStG."),
+          new Spec(HOUSEHOLD_COMMUNITY,
+              "Haushaltsgemeinschaft mit einer weiteren volljährigen Person", Kind.YES_NO,
+              "§ 24b Abs. 3 EStG."),
+          new Spec("otherAdultName", "Weitere Person: Name, Vorname", Kind.TEXT, ""),
+          new Spec("otherAdultRelation",
+              "Weitere Person: Verwandtschaftsverhältnis, Beschäftigung oder Tätigkeit", Kind.TEXT,
+              ""),
+          new Spec("childcareRefund", "Kinderbetreuung: steuerfreier Ersatz oder Erstattungen (EUR)",
+              Kind.MONEY, ""),
+          new Spec("commonHousehold",
+              "Gemeinsamer Haushalt der Elternteile vom–bis, Kind gehörte zum Haushalt vom–bis",
+              Kind.TEXT, PERIOD),
+          new Spec("myHousehold",
+              "Kein gemeinsamer Haushalt der Elternteile vom–bis, Kind gehörte zu meinem Haushalt"
+                  + " vom–bis",
+              Kind.TEXT, PERIOD),
+          new Spec("otherHousehold", "Kind gehörte zum Haushalt des anderen Elternteils vom–bis",
+              Kind.TEXT, PERIOD),
+          new Spec(CHILDCARE_SHARE,
+              "Kinderbetreuung: Aufteilung des Höchstbetrags, mein Anteil in Prozent",
+              Kind.WHOLE_NUMBER,
+              "Nur wenn die Eltern den Höchstbetrag nicht je zur Hälfte aufteilen. Die Anteile"
+                  + " beider Eltern ergeben zusammen 100."));
+
+  private final FormLayout layout;
+  private final int taxYear;
+
+  public AnlageKind(FormLayout layout, int taxYear) {
+    this.layout = layout;
+    this.taxYear = taxYear;
+  }
+
+  @Override
+  public String id() {
+    return ID;
+  }
+
+  @Override
+  public String title() {
+    return "Anlage Kind";
+  }
+
+  @Override
+  public List<Field> fields() {
+    return fields(new Answers(java.util.Map.of()));
+  }
+
+  @Override
+  public List<Field> fields(Answers answers) {
+    List<Field> fields = new ArrayList<>();
+    fields.add(countField());
+    for (int child = 1; child <= childCount(answers); child++) {
+      fields.addAll(childFields(child));
+    }
+    return fields;
+  }
+
+  @Override
+  public Optional<Field> field(String fieldId) {
+    if (fieldId.equals(CHILD_COUNT)) {
+      return Optional.of(countField());
+    }
+    Matcher matcher = ENTRY.matcher(fieldId);
+    if (!matcher.matches()) {
+      return Optional.empty();
+    }
+    int child = Integer.parseInt(matcher.group(1));
+    if (child < 1 || child > MAX_CHILDREN) {
+      return Optional.empty();
+    }
+    return childFields(child).stream().filter(field -> field.id().equals(fieldId)).findFirst();
+  }
+
+  /** The ID of a field of one child, for example {@code child2-birthDate}. */
+  public static String fieldId(int child, String fieldId) {
+    return "child" + child + "-" + fieldId;
+  }
+
+  /** The number of child blocks: the answer, at least one. */
+  public static int childCount(Answers answers) {
+    if (!answers.has(CHILD_COUNT)) {
+      return 1;
+    }
+    long count = answers.wholeNumber(CHILD_COUNT);
+    return (int) Math.max(1, Math.min(MAX_CHILDREN, count));
+  }
+
+  /** The children that have a name or an identification number. */
+  public static int namedChildren(Answers answers) {
+    int named = 0;
+    for (int child = 1; child <= childCount(answers); child++) {
+      if (answers.has(fieldId(child, TAX_ID)) || answers.has(fieldId(child, FIRST_NAME))) {
+        named++;
+      }
+    }
+    return named;
+  }
+
+  @Override
+  public List<String> check(Answers answers) {
+    List<String> messages = new ArrayList<>();
+    for (int child = 1; child <= childCount(answers); child++) {
+      String share = fieldId(child, CHILDCARE_SHARE);
+      if (answers.has(share) && answers.wholeNumber(share) > 100) {
+        messages.add("Kind " + child + ": Ihr Anteil am Höchstbetrag ist höher als 100 Prozent.");
+      }
+    }
+    return messages;
+  }
+
+  /**
+   * The answers of each child, then each childcare cost on the line of the total costs and the
+   * sum of the costs that this parent bore.
+   */
+  @Override
+  public List<ReviewLine> review(Answers answers, List<Expense> expenses) {
+    List<ReviewLine> lines = new ArrayList<>(FormModule.super.review(answers, expenses));
+    List<Expense> childcare = childcareCosts(expenses);
+    if (childcare.isEmpty()) {
+      return lines;
+    }
+    String section = childCount(answers) == 1 ? "Kind 1: " + CHILDCARE : CHILDCARE;
+    Money paid = Money.ofCents(0);
+    for (Expense expense : childcare) {
+      lines.add(
+          new ReviewLine(
+              section,
+              layout.line("childcareCost"),
+              expense.purpose().description()
+                  + ", bezahlt am "
+                  + GermanFormats.format(expense.payment().paidOn()),
+              GermanFormats.format(expense.payment().amount()),
+              Source.of(expense.evidence())));
+      paid = paid.plus(expense.payment().amount());
+    }
+    lines.add(
+        new ReviewLine(
+            section,
+            layout.line("childcareBorne"),
+            "Von mir getragene Kinderbetreuungskosten",
+            GermanFormats.format(paid),
+            new Source.Sum()));
+    return lines;
+  }
+
+  /** What the review must say about this form, beyond its lines. */
+  @Override
+  public List<String> notes(Answers answers, List<Expense> expenses) {
+    List<String> notes = new ArrayList<>();
+    notes.add(
+        "Die App berechnet die Günstigerprüfung nach § 31 EStG nicht. Das Finanzamt prüft bei der"
+            + " Veranlagung, ob das Kindergeld oder die Freibeträge nach § 32 Abs. 6 EStG günstiger"
+            + " sind (§ 31 Satz 4 EStG).");
+    notes.add(uncovered());
+    for (int child = 1; child <= childCount(answers); child++) {
+      monthsNote(answers, child).ifPresent(notes::add);
+      if (Kind.YES.equals(answers.text(fieldId(child, OTHER_ADULT_REGISTERED)))
+          || Kind.YES.equals(answers.text(fieldId(child, HOUSEHOLD_COMMUNITY)))) {
+        notes.add(
+            "Kind "
+                + child
+                + ": Eine weitere volljährige Person lebt in Ihrem Haushalt. Für diese Zeit gilt der"
+                + " Entlastungsbetrag für Alleinerziehende nicht, außer Sie haben für diese Person"
+                + " Anspruch auf Kindergeld oder einen Freibetrag nach § 32 Abs. 6 EStG (§ 24b"
+                + " Abs. 3 EStG).");
+      }
+    }
+    List<Expense> childcare = childcareCosts(expenses);
+    if (!childcare.isEmpty()) {
+      notes.add(
+          "Kinderbetreuungskosten zählen nur für ein Kind, das zu Ihrem Haushalt gehört und das"
+              + " 14. Lebensjahr noch nicht vollendet hat (§ 10 Abs. 1 Nr. 5 EStG). Den abziehbaren"
+              + " Betrag berechnet das Finanzamt.");
+      if (childCount(answers) > 1) {
+        notes.add(
+            "Die Kinderbetreuungskosten sind noch keinem Kind zugeordnet. Tragen Sie jede Ausgabe"
+                + " in Mein ELSTER bei dem Kind ein, für das Sie sie bezahlt haben.");
+      }
+    }
+    notes.addAll(doubleClaims(expenses));
+    return notes;
+  }
+
+  private String uncovered() {
+    String lines = layout.line(UNCOVERED);
+    return "Die App deckt diese Angaben noch nicht ab. Tragen Sie sie bei Bedarf selbst ein:"
+        + " Wohnsitz im Ausland, anderer Elternteil im Ausland, durch Tod erloschenes"
+        + " Kindschaftsverhältnis, nicht zu ermittelnder Wohnsitz des anderen Elternteils, Angaben"
+        + " für ein volljähriges Kind, Riester-Kinderzulage, Beiträge zur Kranken- und"
+        + " Pflegeversicherung des Kindes, Übertragung auf Stief- oder Großeltern, Anlage K,"
+        + " Zusammenveranlagung, Sonderbedarf bei Berufsausbildung, Schulgeld, Pauschbeträge für"
+        + " Menschen mit Behinderung und für Hinterbliebene, Fahrtkostenpauschale"
+        + (lines.isEmpty() ? "." : " (Zeilen " + lines + ").");
+  }
+
+  /** § 32(3) EStG: a child counts from the month of its birth, and while it is under 18. */
+  private Optional<String> monthsNote(Answers answers, int child) {
+    String id = fieldId(child, BIRTH_DATE);
+    if (!answers.has(id)) {
+      return Optional.empty();
+    }
+    LocalDate born = GermanFormats.parseDate(answers.text(id));
+    String name = "Kind " + child + ": ";
+    if (born.getYear() > taxYear) {
+      return Optional.of(name + "Das Kind ist erst nach " + taxYear + " geboren und zählt nicht.");
+    }
+    if (!born.plusYears(18).isAfter(LocalDate.of(taxYear, 12, 31))) {
+      return Optional.of(
+          name
+              + "Das Kind ist "
+              + taxYear
+              + " volljährig oder wird es. Die App deckt volljährige Kinder noch nicht ab (§ 32"
+              + " Abs. 3 und 4 EStG).");
+    }
+    int months = monthsCounted(born, taxYear);
+    return Optional.of(
+        name
+            + "Das Kind zählt "
+            + months
+            + " von 12 Monaten (§ 32 Abs. 3 EStG)."
+            + (months < 12
+                ? " Für jeden Monat, in dem es nicht zählt, ermäßigen sich die Freibeträge um ein"
+                    + " Zwölftel (§ 32 Abs. 6 Satz 5 EStG)."
+                : ""));
+  }
+
+  /**
+   * The months of the year in which a child under 18 counts: from the month of its birth (§ 32(3)
+   * EStG). The caller handles a child who turns 18.
+   */
+  static int monthsCounted(LocalDate born, int taxYear) {
+    return born.getYear() < taxYear ? 12 : 13 - born.getMonthValue();
+  }
+
+  /**
+   * § 35a(5) sentence 1 EStG: a cost that falls under § 10(1) no. 5 EStG gets no reduction of
+   * § 35a. A household service with the same receipt, or with the same amount on the same day as a
+   * childcare cost, is the same cost claimed twice.
+   */
+  static List<String> doubleClaims(List<Expense> expenses) {
+    List<String> messages = new ArrayList<>();
+    for (Expense care : childcareCosts(expenses)) {
+      for (Expense service : expenses) {
+        if (service.purpose().topic() == ExpenseTopic.HOUSEHOLD_SERVICES && sameCost(care, service)) {
+          messages.add(
+              "„"
+                  + service.purpose().description()
+                  + "“ steht als Kinderbetreuung und als haushaltsnahe Dienstleistung. Für Kosten,"
+                  + " die unter § 10 Abs. 1 Nr. 5 EStG fallen, gibt es keine Steuerermäßigung nach"
+                  + " § 35a EStG (§ 35a Abs. 5 Satz 1 EStG). Löschen Sie die Ausgabe bei den"
+                  + " haushaltsnahen Aufwendungen.");
+        }
+      }
+    }
+    return messages;
+  }
+
+  private static boolean sameCost(Expense care, Expense service) {
+    if (care.evidence().document() != null
+        && Objects.equals(care.evidence().document(), service.evidence().document())) {
+      return true;
+    }
+    return care.payment().equals(service.payment());
+  }
+
+  /**
+   * § 33(3) sentence 2 EStG: the children of the Anlage Außergewöhnliche Belastungen are those with
+   * a claim to Kindergeld or to an allowance of § 32(6). They must agree with Anlage Kind.
+   */
+  public static Optional<String> childrenMismatch(Answers kind, Answers burdens) {
+    if (!burdens.has(ExtraordinaryBurdensForm.CHILDREN)) {
+      return Optional.empty();
+    }
+    long stated = burdens.wholeNumber(ExtraordinaryBurdensForm.CHILDREN);
+    int named = namedChildren(kind);
+    if (stated == named) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        "Die Anlage Außergewöhnliche Belastungen nennt "
+            + stated
+            + " Kinder, die Anlage Kind "
+            + named
+            + ". Die Zahl muss übereinstimmen (§ 33 Abs. 3 Satz 2 EStG).");
+  }
+
+  /**
+   * The entries on which the two linked returns of one year must agree, for each child that both
+   * name with the same identification number: the split of the childcare limit (line 73) and the
+   * full allowances (line 39), which only one parent can claim. It also names the childcare costs
+   * of the other return, since line 67 asks for the costs of both parents.
+   */
+  public static List<String> agreement(
+      Answers mine, Answers other, List<Expense> otherExpenses) {
+    List<String> messages = new ArrayList<>();
+    for (int child = 1; child <= childCount(mine); child++) {
+      String taxId = mine.text(fieldId(child, TAX_ID));
+      if (taxId.isEmpty()) {
+        continue;
+      }
+      for (int match = 1; match <= childCount(other); match++) {
+        if (taxId.equals(other.text(fieldId(match, TAX_ID)))) {
+          messages.addAll(agreeOn(mine, child, other, match));
+        }
+      }
+    }
+    Money otherCare = Money.ofCents(0);
+    for (Expense expense : childcareCosts(otherExpenses)) {
+      otherCare = otherCare.plus(expense.payment().amount());
+    }
+    if (otherCare.isPositive()) {
+      messages.add(
+          "Die verknüpfte Erklärung hat Kinderbetreuungskosten von "
+              + GermanFormats.format(otherCare)
+              + " EUR. Die Gesamtaufwendungen der Eltern umfassen die Kosten beider Eltern.");
+    }
+    return messages;
+  }
+
+  private static List<String> agreeOn(Answers mine, int child, Answers other, int match) {
+    List<String> messages = new ArrayList<>();
+    String name = "Kind " + child + ": ";
+    String myShare = mine.text(fieldId(child, CHILDCARE_SHARE));
+    String otherShare = other.text(fieldId(match, CHILDCARE_SHARE));
+    if (!myShare.isEmpty() || !otherShare.isEmpty()) {
+      long sum = (myShare.isEmpty() ? 0 : Long.parseLong(myShare))
+          + (otherShare.isEmpty() ? 0 : Long.parseLong(otherShare));
+      messages.add(
+          name
+              + "Aufteilung des Höchstbetrags: Ihr Anteil "
+              + (myShare.isEmpty() ? "fehlt" : myShare + " %")
+              + ", Anteil in der verknüpften Erklärung "
+              + (otherShare.isEmpty() ? "fehlt" : otherShare + " %")
+              + "."
+              + (sum == 100 ? "" : " Die Anteile müssen zusammen 100 ergeben."));
+    }
+    if (Kind.YES.equals(mine.text(fieldId(child, FULL_ALLOWANCES)))
+        && Kind.YES.equals(other.text(fieldId(match, FULL_ALLOWANCES)))) {
+      messages.add(
+          name
+              + "Beide Erklärungen beantragen den vollen Kinderfreibetrag. Nur ein Elternteil kann"
+              + " ihn erhalten (§ 32 Abs. 6 Satz 6 EStG).");
+    }
+    return messages;
+  }
+
+  static List<Expense> childcareCosts(List<Expense> expenses) {
+    return expenses.stream()
+        .filter(expense -> expense.purpose().topic() == ExpenseTopic.CHILDCARE)
+        .toList();
+  }
+
+  private Field countField() {
+    return optional(CHILD_COUNT, "Kinder", "", "Zahl der Kinder", Kind.WHOLE_NUMBER)
+        .withHelp(
+            "Für jedes Kind füllt die App eine eigene Anlage Kind aus. Speichern Sie die Zahl,"
+                + " dann erscheint ein Block je Kind.");
+  }
+
+  private List<Field> childFields(int child) {
+    List<Field> fields = new ArrayList<>();
+    for (Spec spec : CHILD_FIELDS) {
+      Field field = optional(spec.id(), "", layout.line(spec.id()), spec.label(), spec.kind());
+      if (!spec.help().isEmpty()) {
+        field = field.withHelp(spec.help());
+      }
+      fields.add(field.inEntry(fieldId(child, spec.id()), "Kind " + child));
+    }
+    return fields;
+  }
+}

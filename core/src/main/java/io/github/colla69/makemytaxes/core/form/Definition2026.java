@@ -19,6 +19,8 @@ final class Definition2026 {
         pack,
         certificate,
         Map.of(
+            AnlageKind.ID,
+            new FormLayout(List.of(), Map.of(), certificate),
             MainForm.ID,
             new FormLayout(
                 List.of(Sections.GENERAL, Sections.BANK, Sections.BENEFITS, Sections.NOTES),

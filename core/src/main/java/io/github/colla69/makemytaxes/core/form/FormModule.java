@@ -43,6 +43,11 @@ public interface FormModule {
         .toList();
   }
 
+  /** Hints for the review beyond the lines, such as a rule that the app does not compute. */
+  default List<String> notes(Answers answers, List<Expense> expenses) {
+    return List.of();
+  }
+
   default List<Field> missing(Answers answers) {
     return fields(answers).stream()
         .filter(field -> field.required() && !answers.has(field.id()))

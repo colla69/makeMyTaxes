@@ -34,8 +34,23 @@ class ClaudeCodeAssistant implements Assistant {
   static final String MODEL = "claude-opus-5-5";
   static final String TOKEN_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN";
 
-  /** Where Claude Code is installed and where it keeps its own settings. */
-  record Settings(String command, Path configDir, Duration timeout) {}
+  /** The levels that {@code claude --effort} takes, from {@code claude --help}. */
+  static final List<String> EFFORT_LEVELS = List.of("low", "medium", "high", "xhigh", "max");
+
+  /**
+   * Where Claude Code is installed, where it keeps its own settings and how much effort it spends
+   * on an answer. A level that Claude Code does not take stops the start of the app.
+   */
+  record Settings(String command, Path configDir, Duration timeout, String effort) {
+    Settings {
+      if (!EFFORT_LEVELS.contains(effort)) {
+        throw new IllegalArgumentException(
+            "makemytaxes.assistant.effort must be one of "
+                + String.join(", ", EFFORT_LEVELS)
+                + ", not \"" + effort + "\".");
+      }
+    }
+  }
 
   /** Starts a process. A test replaces it to see that no process starts. */
   @FunctionalInterface
@@ -50,8 +65,12 @@ class ClaudeCodeAssistant implements Assistant {
   @Autowired
   ClaudeCodeAssistant(
       @Value("${makemytaxes.assistant.command}") String command,
-      @Value("${makemytaxes.assistant.config-dir}") Path configDir) {
-    this(new Settings(command, configDir, Duration.ofMinutes(5)), System.getenv(), ProcessBuilder::start);
+      @Value("${makemytaxes.assistant.config-dir}") Path configDir,
+      @Value("${makemytaxes.assistant.effort}") String effort) {
+    this(
+        new Settings(command, configDir, Duration.ofMinutes(5), effort),
+        System.getenv(),
+        ProcessBuilder::start);
   }
 
   ClaudeCodeAssistant(Settings settings, Map<String, String> environment, ProcessStarter starter) {
@@ -112,6 +131,8 @@ class ClaudeCodeAssistant implements Assistant {
                 "-p",
                 "--model",
                 MODEL,
+                "--effort",
+                settings.effort(),
                 "--output-format",
                 "stream-json",
                 "--verbose",

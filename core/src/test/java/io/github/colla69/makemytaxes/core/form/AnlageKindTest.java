@@ -310,6 +310,8 @@ class AnlageKindTest {
         .anyMatch(
             note ->
                 note.startsWith("Kind 1: Die Identifikationsnummer fehlt")
+                    && note.contains("Für ein Kind, das steuerpflichtig ist,")
+                    && note.contains("§ 32 Abs. 6 Satz 13, § 24b Abs. 1 Satz 5 EStG")
                     && note.contains("§ 32 Abs. 6 Satz 14, § 24b Abs. 1 Satz 6 EStG"));
     assertThat(form(2025).notes(answers(), List.of()))
         .noneMatch(note -> note.contains("Identifikationsnummer fehlt"));

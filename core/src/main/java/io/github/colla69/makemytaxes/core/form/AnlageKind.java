@@ -285,9 +285,12 @@ public final class AnlageKind implements FormModule {
         notes.add(
             "Kind "
                 + child
-                + ": Die Identifikationsnummer fehlt. Ohne sie gibt es die Freibeträge nach § 32"
-                + " Abs. 6 EStG und den Entlastungsbetrag nach § 24b EStG nicht (§ 32 Abs. 6 Satz"
-                + " 12, § 24b Abs. 1 Satz 4 EStG). Hat das Kind noch keine Nummer, etwa weil es"
+                + ": Die Identifikationsnummer fehlt. Für ein Kind, das steuerpflichtig ist,"
+                + " gibt es ohne sie die Freibeträge nach § 32 Abs. 6 EStG und den"
+                + " Entlastungsbetrag nach § 24b EStG nicht (§ 32 Abs. 6 Satz 12, § 24b Abs. 1"
+                + " Satz 4 EStG). Ein Kind, das nicht steuerpflichtig ist, wird auf andere"
+                + " geeignete Weise identifiziert (§ 32 Abs. 6 Satz 13, § 24b Abs. 1 Satz 5"
+                + " EStG). Hat das Kind noch keine Nummer, etwa weil es"
                 + " spät im Jahr geboren ist, machen Sie die übrigen Angaben schon: Eine später"
                 + " vergebene Nummer wirkt zurück (§ 32 Abs. 6 Satz 14, § 24b Abs. 1 Satz 6"
                 + " EStG).");

@@ -330,7 +330,8 @@ class ReviewController {
     if (!form.id().equals(AnlageKind.ID)) {
       return notes;
     }
-    AnlageKind.childrenMismatch(answers, forms.answers(returnId, ExtraordinaryBurdensForm.ID))
+    AnlageKind.childrenMismatch(
+            answers, forms.answers(returnId, ExtraordinaryBurdensForm.ID), taxYear.value())
         .ifPresent(notes::add);
     linkedReturn(returnId, taxYear)
         .ifPresent(

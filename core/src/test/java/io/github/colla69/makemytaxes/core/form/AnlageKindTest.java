@@ -180,20 +180,50 @@ class AnlageKindTest {
     assertThat(AnlageKind.doubleClaims(expenses.subList(0, 1))).isEmpty();
   }
 
-  /** § 33(3) sentence 2 EStG: the children of both Anlagen must agree. */
+  /**
+   * § 33(3) sentence 2 EStG (versions of 30.06.2025 and 31.12.2025): the children that count are
+   * those with a claim to Kindergeld or an allowance of § 32(6). A different number is a hint.
+   */
   @Test
-  void theNumberOfChildrenMustAgreeWithTheExtraordinaryBurdens() {
+  void aDifferentNumberOfChildrenFromTheExtraordinaryBurdensIsNamed() {
     Answers kind = answers(AnlageKind.fieldId(1, AnlageKind.FIRST_NAME), "Made-up");
 
-    assertThat(AnlageKind.childrenMismatch(kind, answers(ExtraordinaryBurdensForm.CHILDREN, "2")))
-        .hasValueSatisfying(message -> assertThat(message).contains("§ 33 Abs. 3 Satz 2 EStG"));
-    assertThat(AnlageKind.childrenMismatch(kind, answers(ExtraordinaryBurdensForm.CHILDREN, "1")))
+    assertThat(
+            AnlageKind.childrenMismatch(kind, answers(ExtraordinaryBurdensForm.CHILDREN, "2"), 2025))
+        .hasValueSatisfying(
+            message ->
+                assertThat(message).contains("Prüfen Sie").contains("§ 33 Abs. 3 Satz 2 EStG"));
+    assertThat(
+            AnlageKind.childrenMismatch(kind, answers(ExtraordinaryBurdensForm.CHILDREN, "1"), 2025))
         .isEmpty();
   }
 
-  /** § 32(6) sentence 6 EStG: only one parent can get the full allowance. */
+  /** § 32(3) EStG: a child born after the tax year does not count in that year. */
   @Test
-  void twoLinkedReturnsMustAgreeOnTheSplitAndTheFullAllowance() {
+  void aChildBornAfterTheYearIsNotCountedAgainstTheExtraordinaryBurdens() {
+    Answers kind =
+        answers(
+            AnlageKind.CHILD_COUNT, "2",
+            AnlageKind.fieldId(1, AnlageKind.FIRST_NAME), "Made-up",
+            AnlageKind.fieldId(2, AnlageKind.FIRST_NAME), "Made-up too",
+            AnlageKind.fieldId(2, AnlageKind.BIRTH_DATE), "03.02.2026");
+
+    assertThat(
+            AnlageKind.childrenMismatch(kind, answers(ExtraordinaryBurdensForm.CHILDREN, "1"), 2025))
+        .isEmpty();
+    assertThat(
+            AnlageKind.childrenMismatch(kind, answers(ExtraordinaryBurdensForm.CHILDREN, "2"), 2025))
+        .isPresent();
+  }
+
+  /**
+   * § 32(6) sentence 6 EStG: only one parent can get the full allowance. Line 73 of the official
+   * Anlage Kind 2025 asks for the split "laut übereinstimmendem Antrag", so the review shows both
+   * shares and asks the user to check that they agree. Neither the law nor the form says that the
+   * shares sum to 100.
+   */
+  @Test
+  void twoLinkedReturnsShowTheSplitAndAgreeOnTheFullAllowance() {
     String taxId = AnlageKind.fieldId(1, AnlageKind.TAX_ID);
     Answers mine =
         answers(
@@ -209,11 +239,13 @@ class AnlageKindTest {
     assertThat(
             AnlageKind.agreement(
                 mine, other, List.of(expense(ExpenseTopic.CHILDCARE, "Made-up Hort", null))))
-        .anyMatch(message -> message.contains("zusammen 100"))
+        .anyMatch(message -> message.contains("60 %") && message.contains("50 %"))
+        .noneMatch(message -> message.contains("100"))
         .anyMatch(message -> message.contains("§ 32 Abs. 6 Satz 6 EStG"))
         .anyMatch(message -> message.contains("450,00"));
   }
 
+  /** Not a tax rule: a share in percent of one limit cannot be more than the whole limit. */
   @Test
   void aShareAbove100IsAnError() {
     Answers answers = answers(AnlageKind.fieldId(1, AnlageKind.CHILDCARE_SHARE), "120");

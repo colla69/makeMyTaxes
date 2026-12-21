@@ -112,8 +112,7 @@ public final class AnlageKind implements FormModule {
           new Spec(CHILDCARE_SHARE,
               "Kinderbetreuung: Aufteilung des Höchstbetrags, mein Anteil in Prozent",
               Kind.WHOLE_NUMBER,
-              "Nur wenn die Eltern den Höchstbetrag nicht je zur Hälfte aufteilen. Die Anteile"
-                  + " beider Eltern ergeben zusammen 100."));
+              "Nur wenn die Eltern eine Aufteilung des Höchstbetrags angeben."));
 
   private final FormLayout layout;
   private final int taxYear;
@@ -178,15 +177,25 @@ public final class AnlageKind implements FormModule {
     return (int) Math.max(1, Math.min(MAX_CHILDREN, count));
   }
 
-  /** The children that have a name or an identification number. */
-  public static int namedChildren(Answers answers) {
+  /**
+   * The children that have a name or an identification number, without a child born after the
+   * tax year: such a child does not count in the year (§ 32(3) EStG).
+   */
+  static int namedChildren(Answers answers, int taxYear) {
     int named = 0;
     for (int child = 1; child <= childCount(answers); child++) {
-      if (answers.has(fieldId(child, TAX_ID)) || answers.has(fieldId(child, FIRST_NAME))) {
+      boolean hasName =
+          answers.has(fieldId(child, TAX_ID)) || answers.has(fieldId(child, FIRST_NAME));
+      if (hasName && !bornAfter(answers, child, taxYear)) {
         named++;
       }
     }
     return named;
+  }
+
+  private static boolean bornAfter(Answers answers, int child, int taxYear) {
+    String id = fieldId(child, BIRTH_DATE);
+    return answers.has(id) && GermanFormats.parseDate(answers.text(id)).getYear() > taxYear;
   }
 
   @Override
@@ -368,14 +377,15 @@ public final class AnlageKind implements FormModule {
 
   /**
    * § 33(3) sentence 2 EStG: the children of the Anlage Außergewöhnliche Belastungen are those with
-   * a claim to Kindergeld or to an allowance of § 32(6). They must agree with Anlage Kind.
+   * a claim to Kindergeld or to an allowance of § 32(6). The app cannot check that claim, so a
+   * different number from Anlage Kind is a hint to check, not an error.
    */
-  public static Optional<String> childrenMismatch(Answers kind, Answers burdens) {
+  public static Optional<String> childrenMismatch(Answers kind, Answers burdens, int taxYear) {
     if (!burdens.has(ExtraordinaryBurdensForm.CHILDREN)) {
       return Optional.empty();
     }
     long stated = burdens.wholeNumber(ExtraordinaryBurdensForm.CHILDREN);
-    int named = namedChildren(kind);
+    int named = namedChildren(kind, taxYear);
     if (stated == named) {
       return Optional.empty();
     }
@@ -384,7 +394,10 @@ public final class AnlageKind implements FormModule {
             + stated
             + " Kinder, die Anlage Kind "
             + named
-            + ". Die Zahl muss übereinstimmen (§ 33 Abs. 3 Satz 2 EStG).");
+            + " im Jahr "
+            + taxYear
+            + ". Prüfen Sie die Zahl: Es zählen die Kinder, für die Sie Anspruch auf Kindergeld"
+            + " oder einen Freibetrag nach § 32 Abs. 6 EStG haben (§ 33 Abs. 3 Satz 2 EStG).");
   }
 
   /**
@@ -426,16 +439,13 @@ public final class AnlageKind implements FormModule {
     String myShare = mine.text(fieldId(child, CHILDCARE_SHARE));
     String otherShare = other.text(fieldId(match, CHILDCARE_SHARE));
     if (!myShare.isEmpty() || !otherShare.isEmpty()) {
-      long sum = (myShare.isEmpty() ? 0 : Long.parseLong(myShare))
-          + (otherShare.isEmpty() ? 0 : Long.parseLong(otherShare));
       messages.add(
           name
               + "Aufteilung des Höchstbetrags: Ihr Anteil "
               + (myShare.isEmpty() ? "fehlt" : myShare + " %")
               + ", Anteil in der verknüpften Erklärung "
               + (otherShare.isEmpty() ? "fehlt" : otherShare + " %")
-              + "."
-              + (sum == 100 ? "" : " Die Anteile müssen zusammen 100 ergeben."));
+              + ". Prüfen Sie, ob beide Erklärungen dieselbe Aufteilung angeben.");
     }
     if (Kind.YES.equals(mine.text(fieldId(child, FULL_ALLOWANCES)))
         && Kind.YES.equals(other.text(fieldId(match, FULL_ALLOWANCES)))) {

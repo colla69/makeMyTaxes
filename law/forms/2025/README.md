@@ -11,6 +11,8 @@ Einkommensteuer > Einkommensteuer 2025.
 | `anlage-vorsorgeaufwand-2025.pdf` | 083 - Anlage Vorsorgeaufwand (2025) | 2025AnlVor241NET to 2025AnlVor243NET, Oktober 2025 |
 | `anlage-haushaltsnahe-aufwendungen-2025.pdf` | 014 - Anlage Haushaltsnahe Aufwendungen (2025) | 2025Anl35a381NET, September 2025 |
 | `anlage-kind-2025.pdf` | 045 - Anlage Kind (2025), Formular-ID 034025_25, downloaded on 21.12.2026 | 2025AnlKind021NET to 2025AnlKind024NET, September 2025 |
+| `anlage-sonderausgaben-2025.pdf` | 013 - Anlage Sonderausgaben (2025), Formular-ID 035006_25, downloaded on 21.12.2026 | 2025AnlSonderausgaben401NET and 2025AnlSonderausgaben402NET, September 2025 |
+| `anlage-aussergewoehnliche-belastungen-2025.pdf` | 012 - Anlage Außergewöhnliche Belastungen (2025), Formular-ID 035007_25, downloaded on 21.12.2026 | 2025Anl-agB391NET and 2025Anl-agB392NET, September 2025 |
 
 ## Lines that the wage tax certificate fills
 

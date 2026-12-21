@@ -1,6 +1,6 @@
 {
   "env": {
-    "STEWARD_CHECK": "./mvnw -q -B -DskipTests test-compile"
+    "STEWARD_DOCKED_WITH": "universal-clean-code,universal-work-discipline,universal-llm-cost,craft-development,craft-shipping,language-simple-natural-language,language-conventional-commits,language-voice-colla,tools-vue,tools-appkit"
   },
   "model": "opus",
   "enabledPlugins": {

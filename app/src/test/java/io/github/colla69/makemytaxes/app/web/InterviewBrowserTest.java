@@ -34,7 +34,7 @@ class InterviewBrowserTest {
   private static final int QUESTIONS = 18 + 2 + InterviewBrowserTest.FILING_CHECKS;
 
   /** The questions of the filing check. */
-  private static final int FILING_CHECKS = 13;
+  private static final int FILING_CHECKS = 14;
 
   private static final String MADE_UP_TAX_ID = "86402715392"; // privacy-scan:allow made up
 

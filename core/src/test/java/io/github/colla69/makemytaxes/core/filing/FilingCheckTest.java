@@ -51,6 +51,7 @@ class FilingCheckTest {
     "certificateS, § 46 Abs. 2 Nr. 5a EStG",
     "remarried, § 46 Abs. 2 Nr. 6 EStG",
     "parentsSplit, § 46 Abs. 2 Nr. 4a EStG",
+    "spouseAbroad, § 46 Abs. 2 Nr. 7 Buchst. a EStG",
     "treatedAsResident, § 46 Abs. 2 Nr. 7 Buchst. b EStG",
     "lossCarryForward, § 56 Satz 2 EStDV",
     "untaxedCapitalIncome, § 32d Abs. 3 Satz 3 EStG",
@@ -80,7 +81,9 @@ class FilingCheckTest {
         "2024|lossCarryForward|§ 56 sentence 2 EStDV, version 31.12.2024: a loss or a § 34a amount",
         "2022|untaxedCapitalIncome|§ 32d(3) sentence 3 EStG, versions 30.06.2022 to 05.11.2026",
         "2026|untaxedCapitalIncome|§ 32d(3) sentence 3 EStG, version 05.11.2026",
-        "2025|healthAllowance|§ 46(2) no. 3 EStG, version 31.12.2022, for 2025",
+        "2025|healthAllowance|§ 46(2) no. 3 EStG, version 31.12.2023, for 2025",
+        "2022|spouseAbroad|§ 46(2) no. 7 a EStG, versions 30.06.2022 to 05.11.2026",
+        "2026|spouseAbroad|§ 46(2) no. 7 a EStG, version 05.11.2026",
         "2025|healthRefund|§ 46(2) no. 3 EStG, version 31.12.2025, with § 52(36) sentence 3 EStG,"
             + " for 2025"
       })
@@ -98,6 +101,7 @@ class FilingCheckTest {
   @CsvSource({
     "parentsSplit",
     "remarried",
+    "spouseAbroad",
     "treatedAsResident",
     "lossCarryForward",
     "untaxedCapitalIncome"

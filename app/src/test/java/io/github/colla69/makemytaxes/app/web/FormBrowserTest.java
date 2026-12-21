@@ -43,6 +43,7 @@ class FormBrowserTest {
           "certificateS",
           "remarried",
           "parentsSplit",
+          "spouseAbroad",
           "treatedAsResident",
           "lossCarryForward",
           "untaxedCapitalIncome",

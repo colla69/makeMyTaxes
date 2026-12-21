@@ -43,11 +43,11 @@ public final class FilingCheckForm implements FormModule {
   }
 
   /**
-   * The cases of § 56 sentence 1 no. 2 b EStDV for a person who is not assessed jointly: "§ 46 Abs.
-   * 2 Nr. 1 bis 6 und 7 Buchstabe b", and the cases of § 56 sentence 2 EStDV and § 32d(3) sentence
-   * 3 EStG. No. 3a needs spouses who are assessed jointly under §§ 26, 26b EStG, and no. 7 a needs a
-   * spouse in the sense of § 1a(1) no. 2 EStG for the joint assessment, so the app, which has no
-   * joint return, asks neither. Versions of 30.06.2022 to 05.11.2026.
+   * The cases of § 46(2) no. 1 to 7 EStG, of § 56 sentence 2 EStDV and of § 32d(3) sentence 3 EStG,
+   * except no. 3a. No. 3a needs spouses "die nach den §§ 26, 26b zusammen zur Einkommensteuer zu
+   * veranlagen sind", and the app has no joint return. No. 7 a stays: its wording needs only a
+   * spouse of § 1a(1) no. 2 EStG in the wage tax features, not a joint assessment. Versions of
+   * 30.06.2022 to 05.11.2026.
    */
   @Override
   public List<Field> fields() {
@@ -104,11 +104,19 @@ public final class FilingCheckForm implements FormModule {
         question(
             "parentsSplit",
             "§ 46 Abs. 2 Nr. 4a EStG",
-            "Sind Sie mit dem anderen Elternteil Ihres Kindes nicht verheiratet oder leben Sie"
-                + " dauernd getrennt (§ 26 Abs. 1 Satz 1 EStG), und beantragen Sie beide gemeinsam,"
+            "Erfüllen Sie und der andere Elternteil Ihres Kindes die Voraussetzungen des § 26 Abs. 1"
+                + " Satz 1 EStG nicht, etwa weil Sie nicht verheiratet sind, dauernd getrennt leben"
+                + " oder einer von Ihnen nicht unbeschränkt steuerpflichtig ist, und beantragen Sie"
+                + " beide gemeinsam,"
                 + " den Freibetrag nach § 33a Abs. 2 EStG oder den Pauschbetrag für Menschen mit"
                 + " Behinderungen oder für Hinterbliebene nach § 33b Abs. 5 EStG anders als je zur"
                 + " Hälfte aufzuteilen?"),
+        question(
+            "spouseAbroad",
+            "§ 46 Abs. 2 Nr. 7 Buchst. a EStG",
+            "Sind Sie nach § 1 Abs. 1 EStG unbeschränkt steuerpflichtig, und wurde bei der Bildung"
+                + " Ihrer Lohnsteuerabzugsmerkmale ein Ehegatte im Sinne des § 1a Abs. 1 Nr. 2 EStG"
+                + " berücksichtigt?"),
         question(
             "treatedAsResident",
             "§ 46 Abs. 2 Nr. 7 Buchst. b EStG",

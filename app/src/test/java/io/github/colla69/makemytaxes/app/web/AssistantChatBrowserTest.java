@@ -107,7 +107,7 @@ class AssistantChatBrowserTest {
     fake().setAvailable(true);
     fake().setAnswer("Made-up answer");
     fake().setDelay(Duration.ZERO);
-    fake().answerInParts("", List.of());
+    fake().answerInParts("", "", List.of());
   }
 
   @Test
@@ -220,7 +220,11 @@ class AssistantChatBrowserTest {
   void theAnswerShowsWhileTheAssistantWritesItAndTheStoredMessageHoldsAllOfIt() {
     MadeUpReturn open = addReturn();
     household.switchAssistant(open.personId(), true);
-    fake().answerInParts("liest § 32 EStG", List.of("Made-up first part. ", "Made-up second part."));
+    fake()
+        .answerInParts(
+            "Made-up text before the tool call.",
+            "liest § 32 EStG",
+            List.of("Made-up first part. ", "Made-up second part."));
     Page page = browser.newPage();
     page.navigate(returnPage(open));
 
@@ -228,7 +232,8 @@ class AssistantChatBrowserTest {
     panel.getByLabel("Frage an den Assistenten").fill("Made-up question in parts");
     button(panel, "Fragen").click();
 
-    // The first part shows before the second part arrives, with the source that the assistant reads.
+    // The first part shows before the second part arrives, with the source that the assistant
+    // reads. The text before the tool call is not part of the answer, so it shows no more.
     assertThat(panel.locator(".from-user")).hasText("Made-up question in parts");
     assertThat(panel.locator(".assistant-writing")).hasText("Made-up first part.");
     assertThat(panel.locator(".assistant-reading")).hasText("liest § 32 EStG");

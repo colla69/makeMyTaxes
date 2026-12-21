@@ -67,14 +67,17 @@ public class FakeAssistant implements Assistant {
   }
 
   private volatile List<String> parts = List.of();
+  private volatile String beforeTool = "";
   private volatile String source = "";
   private volatile CountDownLatch rest = new CountDownLatch(0);
 
   /**
-   * Answers in parts. After the first part it says that it reads the source and waits for
-   * {@link #sendTheRest}, so a test can see the panel between the parts.
+   * Answers like Claude Code with a tool: first a text before the tool call, which is not part of
+   * the answer, then the source that it reads, then the answer in parts. After the first part it
+   * waits for {@link #sendTheRest}, so a test can see the panel between the parts.
    */
-  public void answerInParts(String source, List<String> parts) {
+  public void answerInParts(String beforeTool, String source, List<String> parts) {
+    this.beforeTool = beforeTool;
     this.source = source;
     this.parts = List.copyOf(parts);
     this.rest = new CountDownLatch(1);
@@ -97,8 +100,9 @@ public class FakeAssistant implements Assistant {
     synchronized (this) {
       prompts.add(prompt);
     }
-    progress.written(answerParts.getFirst());
+    progress.written(beforeTool);
     progress.reading(source);
+    progress.written(answerParts.getFirst());
     try {
       if (!rest.await(30, TimeUnit.SECONDS)) {
         throw new AssistantException("The test did not send the rest.");

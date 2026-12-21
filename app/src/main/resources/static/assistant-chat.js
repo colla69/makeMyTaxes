@@ -123,10 +123,12 @@
     return {
       write: function (part) {
         answer.textContent += part;
-        status.textContent = "";
         scrollToNewest();
       },
+      // The answer that the app stores is the text after the last tool call, so the text before
+      // a tool call goes away and the panel shows the same answer that it shows after a reload.
       reading: function (source) {
+        answer.textContent = "";
         status.textContent = source;
       },
       fail: function (error) {

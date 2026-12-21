@@ -20,6 +20,7 @@ import io.github.colla69.makemytaxes.core.form.Source;
 import io.github.colla69.makemytaxes.core.form.WorkExpenseEstimate;
 import io.github.colla69.makemytaxes.core.form.WorkExpenseSources;
 import io.github.colla69.makemytaxes.core.year.YearPack;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +48,12 @@ class ReturnStateTool {
               + " den Sätzen, Grenzen und Quellen des Jahres.",
           "inputSchema",
           Map.of("type", "object", "properties", Map.of()));
+
+  /** The review page states the same limit under each result of the check. */
+  private static final String FILING_CHECK_SCOPE =
+      "- Grenze der Prüfung: Sie gilt nicht für verheiratete oder geschiedene Personen, nicht für"
+          + " Personen ohne Wohnsitz in Deutschland und nicht für Eltern, die einen Freibetrag"
+          + " teilen (§ 46 Abs. 2 Nr. 3a, 4a, 6, 7 und 9 EStG).\n";
 
   private final HouseholdStore household;
   private final FormStore forms;
@@ -121,9 +128,12 @@ class ReturnStateTool {
     }
     text.append("- Frist bei Pflicht: ")
         .append(GermanFormats.format(result.mandatoryDeadline()))
+        .append(LocalDate.now().isAfter(result.mandatoryDeadline()) ? ", schon abgelaufen" : "")
+        .append(" (§ 149 Abs. 2 AO, Art. 97 § 36 Abs. 3 EGAO, § 108 Abs. 3 AO)")
         .append("\n- Frist bei freiwilliger Abgabe: ")
         .append(GermanFormats.format(result.voluntaryDeadline()))
-        .append("\n");
+        .append(" (§ 169 Abs. 2 Nr. 2 und § 170 Abs. 1 AO)\n")
+        .append(FILING_CHECK_SCOPE);
   }
 
   private static String reason(FilingCheck.Reason reason) {
@@ -245,7 +255,11 @@ class ReturnStateTool {
         .append(GermanFormats.format(pack.homeOfficeLimit()))
         .append(" EUR im Jahr. Quelle: ")
         .append(sources.homeOffice())
-        .append(" mit § 9 Abs. 5 EStG.\n");
+        .append(" mit § 9 Abs. 5 EStG.\n")
+        .append("- Erfasste Ausgaben: die Summe der Beträge, die der Nutzer als Werbungskosten")
+        .append(" erfasst hat. Die App verteilt keine Kosten über mehrere Jahre (Absetzung für")
+        .append(" Abnutzung, § 9 Abs. 1 Satz 3 Nr. 6 und 7 EStG). Bei teuren Arbeitsmitteln muss")
+        .append(" das gesondert geprüft werden.\n");
     if (sources.unionFeesBesideLumpSum()) {
       text.append("- Beiträge an Gewerkschaften zählen neben dem Pauschbetrag (§ 9a Satz 3 EStG).\n");
     }
@@ -275,11 +289,12 @@ class ReturnStateTool {
         "- Quellen: Nur der Teil der Belastung über der zumutbaren Belastung mindert den"
             + " Gesamtbetrag der Einkünfte (§ 33 Abs. 1 EStG). Die Prozentsätze stehen in § 33"
             + " Abs. 3 EStG, für einen Gesamtbetrag der Einkünfte bis 15.340 EUR, bis 51.130 EUR"
-            + " und darüber, jede Stufe mit ihrem eigenen Prozentsatz (H 33.1-33.4 EStH,"
-            + " Zumutbare Belastung). Den Gesamtbetrag der Einkünfte schätzt die App aus dem"
-            + " Bruttoarbeitslohn abzüglich der Werbungskosten oder des höheren"
-            + " Arbeitnehmer-Pauschbetrags (§ 2 Abs. 3 und § 9a EStG). Andere Einkünfte kennt die"
-            + " App nicht.\n");
+            + " und darüber, jede Stufe mit ihrem eigenen Prozentsatz. Den Gesamtbetrag der"
+            + " Einkünfte schätzt die App aus dem Bruttoarbeitslohn abzüglich der Werbungskosten"
+            + " oder des höheren Arbeitnehmer-Pauschbetrags (§ 2 Abs. 3 und § 9a EStG). Andere"
+            + " Einkünfte kennt die App nicht. Den Altersentlastungsbetrag und den"
+            + " Entlastungsbetrag für Alleinerziehende zieht die Schätzung nicht ab, sodass sie für"
+            + " eine Person mit einem davon zu hoch ist.\n");
   }
 
   private static String amount(String label, String value) {

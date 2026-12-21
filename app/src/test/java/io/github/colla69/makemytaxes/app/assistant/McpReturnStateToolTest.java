@@ -130,6 +130,10 @@ class McpReturnStateToolTest {
         text.contains("- Unbeantwortet: Einkünfte ohne Lohnsteuerabzug"),
         "an unanswered question with its source: " + text);
     assertTrue(
+        text.contains("Sie gilt nicht für verheiratete oder geschiedene Personen"),
+        "the limit of the filing check: " + text);
+    assertTrue(text.contains("(§ 169 Abs. 2 Nr. 2 und § 170 Abs. 1 AO)"), text);
+    assertTrue(
         text.contains("Bruttoarbeitslohn (EUR) [" + AnlageN.ID + "/grossWage]"),
         "a required field without a value: " + text);
     assertTrue(
@@ -159,6 +163,8 @@ class McpReturnStateToolTest {
     assertTrue(text.contains("- Krankheitskosten: 500,00 EUR"), text);
     assertTrue(text.contains("- Belastung: 400,00 EUR"), text);
     assertTrue(text.contains("(§ 33 Abs. 1 EStG)"), text);
+    assertTrue(text.contains("§ 9 Abs. 1 Satz 3 Nr. 6 und 7 EStG"), "the depreciation note: " + text);
+    assertTrue(text.contains("Entlastungsbetrag für Alleinerziehende"), text);
   }
 
   @Test

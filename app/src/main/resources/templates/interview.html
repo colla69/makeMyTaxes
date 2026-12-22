@@ -6,6 +6,8 @@
     <title th:text="'Fragen ' + ${taxYear}">Fragen</title>
     <link rel="stylesheet" th:href="@{/app.css}">
     <script th:src="@{/fields.js}" defer></script>
+    <script th:src="@{/document-check.js}" defer></script>
+    <script th:src="@{/webjars/htmx.org/2.0.11/dist/htmx.min.js}" defer></script>
   </head>
   <body>
     <nav th:replace="~{nav :: nav}"></nav>
@@ -17,6 +19,78 @@
       <span th:text="${answeredCount} + ' von ' + ${questionCount} + ' Fragen beantwortet'">0 von 1</span>
     </p>
 
+    <!--
+      The first step: the user uploads the certificates of the year. The app reads their values,
+      and the user checks them. Only "Werte übernehmen" saves them. document-check.js marks a value
+      that differs from the read value.
+    -->
+    <section id="upload" th:if="${upload}">
+      <h2>Dokumente hochladen</h2>
+      <p class="help">
+        Laden Sie Ihre Lohnsteuerbescheinigungen hoch, eine für jeden Arbeitgeber. Die App liest die
+        Werte auf diesem Rechner und füllt die passenden Fragen aus. Sie können diesen Schritt auch
+        überspringen und alle Fragen selbst beantworten.
+      </p>
+      <form method="post" enctype="multipart/form-data"
+            th:action="@{/returns/{r}/interview/documents(r=${returnId})}">
+        <div class="fields">
+          <div class="field">
+            <label>
+              <span class="field-label">Lohnsteuerbescheinigung</span>
+              <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png">
+            </label>
+            <p class="help">PDF, JPEG oder PNG, höchstens 20 MB.</p>
+          </div>
+        </div>
+        <p class="error" th:if="${documentError}" th:text="${documentError}">Fehler</p>
+        <p class="form-buttons"><button>Hochladen</button></p>
+      </form>
+
+      <form id="upload-check" method="post" th:unless="${#lists.isEmpty(certificates)}"
+            th:action="@{/returns/{r}/interview/documents/confirm(r=${returnId})}">
+        <section class="upload-check" th:each="certificate, status : ${certificates}"
+                 th:attr="data-document=${certificate.id}">
+          <h3>
+            <span th:text="'Arbeitgeber ' + ${status.count} + ': '">Arbeitgeber 1:</span>
+            <a th:href="@{${certificate.href}}" target="_blank" th:text="${certificate.fileName}">Datei</a>
+          </h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Feld</th>
+                <th>Zeile der Bescheinigung</th>
+                <th>Gelesener Wert</th>
+                <th>Eingabe</th>
+                <th>Prüfung</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="row : ${certificate.rows}" th:data-field="${row.name}" th:data-read="${row.values.read}"
+                  th:data-kind="${row.kind}">
+                <td th:text="${row.label}">Feld</td>
+                <td th:text="${row.certificateLine}">Zeile 3</td>
+                <td class="read" th:text="${row.values.readText}">1,00</td>
+                <td>
+                  <input th:name="${row.name}" th:value="${row.values.input}" th:data-kind="${row.kind}" th:aria-label="${row.label}"
+                         th:inputmode="${row.kind == 'MONEY' ? 'decimal' : (row.kind == 'DATE' or row.kind == 'WHOLE_NUMBER' ? 'numeric' : null)}">
+                </td>
+                <td class="mark"></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <p class="help">
+          Vergleichen Sie jeden Wert mit dem Beleg. Ein leeres Feld bleibt eine offene Frage. Erst
+          „Werte übernehmen“ speichert die Werte.
+        </p>
+        <p class="form-buttons"><button>Werte übernehmen</button></p>
+      </form>
+
+      <form method="post" th:action="@{/returns/{r}/interview/documents/skip(r=${returnId})}">
+        <p class="form-buttons"><button>Ohne Dokumente weiter</button></p>
+      </form>
+    </section>
+
     <!-- One question per screen. -->
     <section id="question" th:if="${question}">
       <p class="topic" th:text="${topicLabel} + ', Frage ' + ${position} + ' von ' + ${positions}">Thema</p>
@@ -25,7 +99,8 @@
               th:if="${hint}" aria-hidden="true">?<span class="hint-text" th:text="${hint}">Hint</span></span></th:block></h2>
 
       <!-- data-autosave: fields.js saves the field of a field question when the user leaves it. -->
-      <form method="post" th:action="@{/returns/{r}/interview/questions/{q}(r=${returnId},q=${question.id})}"
+      <div th:classappend="${certificateHref} ? 'with-document'">
+      <form th:unless="${question.type.name() == 'DOCUMENT'}" method="post" th:action="@{/returns/{r}/interview/questions/{q}(r=${returnId},q=${question.id})}"
             th:data-autosave="${question.type.name() == 'FIELD'} ? @{/returns/{r}/interview/questions/{q}/field(r=${returnId},q=${question.id})} : null">
         <!-- A yes/no question or a choice: one button for each answer. -->
         <th:block th:unless="${question.options.isEmpty()}">
@@ -39,6 +114,14 @@
           <div class="fields">
             <div th:replace="~{fields :: field(name='answer', label=${field.label}, value=${value}, line=${field.line}, help=${field.help}, hint=${#messages.msgOrNull('hint.' + question.formId + '.' + field.hintId())}, fieldError=${fieldError}, options=${field.kind.options()}, blankOption=true, kind=${field.kind.name()}, autofocus=true)}"></div>
           </div>
+          <p class="source" th:if="${source}" th:text="'Quelle: ' + ${source}">Quelle: eigene Angabe</p>
+          <!-- document-check.js marks an answer that differs from the value read from the certificate. -->
+          <p class="certificate-check" th:if="${certificateRead != null}"
+             th:data-read="${certificateRead}" th:data-kind="${field.kind.name()}">
+            Gelesen von der Lohnsteuerbescheinigung:
+            <span class="read" th:text="${certificateReadText}">1,00</span>
+            <span class="mark"></span>
+          </p>
           <p class="form-buttons"><button>Weiter</button></p>
         </th:block>
 
@@ -50,11 +133,33 @@
             </th:block>
           </dl>
           <p class="help">Diese Angaben gelten für jedes Jahr. Sie ändern sie bei der Person.</p>
+          <p class="error" th:if="${confirmError}" th:text="${confirmError}">Es fehlen Angaben.</p>
           <p class="form-buttons">
             <button name="answer" value="DONE">Ja, die Angaben stimmen</button>
             <a th:href="@{${personHref}}">Angaben ändern</a>
           </p>
         </th:block>
+      </form>
+      <iframe class="certificate-view" th:if="${certificateHref}" title="Lohnsteuerbescheinigung" th:src="@{${certificateHref}}"></iframe>
+      </div>
+
+      <!-- The certificate of an employer: a new file, or one that the return already has. -->
+      <form th:if="${question.type.name() == 'DOCUMENT'}" method="post" enctype="multipart/form-data"
+            th:action="@{/returns/{r}/interview/questions/{q}/document(r=${returnId},q=${question.id})}">
+        <div class="fields">
+          <th:block th:unless="${#lists.isEmpty(certificateOptions)}">
+            <div th:replace="~{fields :: field(name='documentId', label='Vorhandene Lohnsteuerbescheinigung', value=${current}, options=${certificateOptions}, blankOption=true)}"></div>
+          </th:block>
+          <div class="field">
+            <label>
+              <span class="field-label">Neue Datei</span>
+              <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png">
+            </label>
+            <p class="help">PDF, JPEG oder PNG, höchstens 20 MB.</p>
+          </div>
+        </div>
+        <p class="error" th:if="${documentError}" th:text="${documentError}">Fehler</p>
+        <p class="form-buttons"><button>Weiter</button></p>
       </form>
       <p><a th:if="${back}" th:href="@{${back}}" class="back">Zurück</a></p>
     </section>

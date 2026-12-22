@@ -23,8 +23,14 @@ deploy/.env.dev
 # The law library is rebuilt from law/sources.tsv
 law/text/
 
+# The form instructions are downloaded by hand and checked against law/guidance.tsv
+law/guidance/
+
 # IDE settings
 .idea/
 
 # Decision records stay on the owner's machine
 docs/adr/
+
+# Documents the owner keeps next to the deploy, one folder per tax year.
+deploy/20*/

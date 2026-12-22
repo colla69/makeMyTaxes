@@ -32,7 +32,8 @@ public final class Interview {
     JOB("Beruf"),
     COMMUTE("Arbeitsweg und Arbeit"),
     INSURANCE("Versicherungen"),
-    HOUSEHOLD("Haushalt");
+    HOUSEHOLD("Haushalt"),
+    FILING("Abgabe");
 
     private final String label;
 
@@ -49,7 +50,8 @@ public final class Interview {
     YES_NO,
     CHOICE,
     FIELD,
-    CONFIRM
+    CONFIRM,
+    DOCUMENT
   }
 
   /** A page of the app: a form, or the expense page with one category. */
@@ -105,6 +107,10 @@ public final class Interview {
       return new Question(id, topic, Type.CONFIRM, text, null, null, List.of());
     }
 
+    static Question document(String id, Topic topic, String text) {
+      return new Question(id, topic, Type.DOCUMENT, text, null, null, List.of());
+    }
+
     /** True if the answer is one of the buttons of this question. */
     public boolean allows(String answer) {
       return options.stream().anyMatch(option -> option.value().equals(answer));
@@ -138,6 +144,12 @@ public final class Interview {
   /** The question after the values of one employer. A no ends the employers. */
   public static final String ANOTHER_EMPLOYER = "anotherEmployer";
 
+  /** The question at the start of each employer: does the user have the certificate? */
+  public static final String WAGE_CERTIFICATE = "wageCertificate";
+
+  /** The question after a yes. Its answer is the ID of the document of the certificate. */
+  public static final String WAGE_CERTIFICATE_DOCUMENT = "wageCertificateDocument";
+
   /** The question that decides which lines of the certificates the interview asks. */
   public static final String HEALTH_INSURANCE = "healthInsurance";
 
@@ -159,31 +171,57 @@ public final class Interview {
 
   private record EmployerQuestion(String fieldId, String text) {}
 
+  private EmployerQuestion amountQuestion(String fieldId, String name) {
+    String place =
+        certificate
+            .lineOf(fieldId)
+            .map(line -> "in " + line)
+            .orElse("auf der Lohnsteuerbescheinigung");
+    return new EmployerQuestion(fieldId, "Welcher Betrag steht %s, %s?".formatted(place, name));
+  }
+
+  /**
+   * "Zeile 1 der Lohnsteuerbescheinigung", or only "Lohnsteuerbescheinigung" for a certificate
+   * whose lines are not known yet.
+   */
+  private String certificatePlace(String fieldId) {
+    return certificate
+        .lineOf(fieldId)
+        .map(line -> line + " der Lohnsteuerbescheinigung")
+        .orElse("Lohnsteuerbescheinigung");
+  }
+
   /** One question for each line of the Lohnsteuerbescheinigung, in the order of the form. */
-  private static final List<EmployerQuestion> EMPLOYER_QUESTIONS =
-      List.of(
+  private List<EmployerQuestion> employerQuestions() {
+    return List.of(
           new EmployerQuestion("employerName", "Wie heißt der Arbeitgeber?"),
           new EmployerQuestion(
-              "employedFrom", "Nr. 1 der Lohnsteuerbescheinigung: Ab welchem Tag dauerte das"
-                  + " Dienstverhältnis?"),
+              "employedFrom",
+              certificatePlace("employedFrom")
+                  + ": Ab welchem Tag dauerte das Dienstverhältnis?"),
           new EmployerQuestion(
-              "employedTo", "Nr. 1 der Lohnsteuerbescheinigung: Bis zu welchem Tag dauerte das"
-                  + " Dienstverhältnis?"),
+              "employedTo",
+              certificatePlace("employedTo")
+                  + ": Bis zu welchem Tag dauerte das Dienstverhältnis?"),
           new EmployerQuestion(
               "taxClass", "Welche Steuerklasse steht auf der Lohnsteuerbescheinigung?"),
-          new EmployerQuestion(
-              "grossWage", "Welcher Betrag steht in Nr. 3, Bruttoarbeitslohn?"),
-          new EmployerQuestion("wageTax", "Welcher Betrag steht in Nr. 4, Lohnsteuer?"),
-          new EmployerQuestion(
-              "solidarity", "Welcher Betrag steht in Nr. 5, Solidaritätszuschlag?"),
-          new EmployerQuestion(
-              "churchTax", "Welcher Betrag steht in Nr. 6, Kirchensteuer des Arbeitnehmers?"),
-          new EmployerQuestion(
-              "shortTimeWork", "Welcher Betrag steht in Nr. 15, Kurzarbeitergeld?"),
+          amountQuestion("grossWage", "Bruttoarbeitslohn"),
+          amountQuestion("wageTax", "Lohnsteuer"),
+          amountQuestion("solidarity", "Solidaritätszuschlag"),
+          amountQuestion("churchTax", "Kirchensteuer des Arbeitnehmers"),
+          amountQuestion(
+              "shortTimeWork",
+              "Kurzarbeitergeld, Zuschuss zum Mutterschaftsgeld, Verdienstausfallentschädigung,"
+                  + " Aufstockungsbetrag"),
           new EmployerQuestion(
               "employerCommute",
-              "Wie hoch ist die Summe von Nr. 17 und Nr. 18, Arbeitgeberleistungen für Fahrten"
-                  + " zur Arbeit?"));
+              "Wie hoch ist die Summe %s, Arbeitgeberleistungen für Fahrten zur Arbeit?"
+                  .formatted(
+                      certificate
+                          .lineOf("employerCommute")
+                          .map(line -> "von " + line)
+                          .orElse("auf der Lohnsteuerbescheinigung"))));
+  }
 
   private static final List<Question> JOB_AND_COMMUTE =
       List.of(
@@ -204,12 +242,11 @@ public final class Interview {
               AnlageN.ID,
               "commuteDays",
               Topic.COMMUTE,
-              "An wie vielen Tagen sind Sie zur ersten Tätigkeitsstätte gefahren?"),
-          Question.field(
-              AnlageN.ID,
-              "homeOfficeDays",
-              Topic.COMMUTE,
-              "An wie vielen Tagen haben Sie nur zu Hause gearbeitet?"),
+              "An wie vielen Tagen sind Sie zur ersten Tätigkeitsstätte gefahren?"));
+
+  /** The questions after the home office question, which depends on the year. */
+  private static final List<Question> WORK_COSTS =
+      List.of(
           Question.yesNo(
               "workEquipment",
               Topic.COMMUTE,
@@ -296,20 +333,46 @@ public final class Interview {
                   + " Partei?",
               Step.expenses(ExpenseTopic.DONATIONS_AND_PENSIONS)));
 
-  private Interview() {}
+  /** The required fields of the main form that are not personal details. */
+  private static final List<Question> MAIN_REST =
+      List.of(
+          Question.field(
+              MainForm.ID, "taxOffice", Topic.FILING, "An welches Finanzamt geht Ihre Erklärung?"),
+          Question.field(
+              MainForm.ID,
+              "iban",
+              Topic.FILING,
+              "Auf welches Konto soll das Finanzamt eine Erstattung zahlen?"));
+
+  private final WageTaxCertificate certificate;
+  private final int year;
+  private final List<Field> filingCheck;
+
+  /**
+   * The interview of a year. The questions name the lines of the certificate of that year, and the
+   * home office days of that year. The last topic asks each question of the filing check.
+   */
+  public Interview(WageTaxCertificate certificate, int year, List<Field> filingCheck) {
+    this.certificate = certificate;
+    this.year = year;
+    this.filingCheck = List.copyOf(filingCheck);
+  }
 
   /**
    * The questions for these interview answers. A yes to {@link #EMPLOYED} adds the questions of
    * the first employer, and each yes to {@link #ANOTHER_EMPLOYER} adds one more employer. The
    * answer to {@link #HEALTH_INSURANCE} adds the social insurance lines of each employer.
    */
-  public static List<Question> questions(Answers answers) {
+  public List<Question> questions(Answers answers) {
     List<Question> questions = new ArrayList<>(START);
     int employers = employerCount(answers);
     for (int employer = 1; employer <= employers; employer++) {
-      questions.addAll(employerQuestions(employer));
+      questions.addAll(employerQuestions(answers, employer));
     }
     questions.addAll(JOB_AND_COMMUTE);
+    questions.add(
+        Question.field(AnlageN.ID, "homeOfficeDays", Topic.COMMUTE, HomeOfficeDay.question(year)));
+    questions.addAll(WORK_COSTS);
     questions.add(HEALTH_INSURANCE_QUESTION);
     questions.addAll(insuranceQuestions(answers.text(HEALTH_INSURANCE), employers));
     questions.addAll(INSURANCE_REST);
@@ -317,6 +380,10 @@ public final class Interview {
       questions.addAll(householdQuestions(answers, category));
     }
     questions.addAll(HOUSEHOLD_REST);
+    questions.addAll(MAIN_REST);
+    for (Field field : filingCheck) {
+      questions.add(Question.field(FilingCheckForm.ID, field.id(), Topic.FILING, field.label()));
+    }
     return questions;
   }
 
@@ -336,25 +403,25 @@ public final class Interview {
    * The social insurance lines of each certificate, and for a private insurance the values of the
    * certificate of the insurer. Without an answer to the kind of health insurance, there are none.
    */
-  private static List<Question> insuranceQuestions(String healthInsurance, int employers) {
+  private List<Question> insuranceQuestions(String healthInsurance, int employers) {
     if (!HEALTH_INSURANCE_QUESTION.allows(healthInsurance)) {
       return List.of();
     }
     boolean isPrivate = PRIVATE.equals(healthInsurance);
-    List<Field> lines =
+    List<String> lines =
         isPrivate
             ? AnlageVorsorgeaufwand.PRIVATE_EMPLOYER_FIELDS
             : AnlageVorsorgeaufwand.STATUTORY_EMPLOYER_FIELDS;
     List<Question> questions = new ArrayList<>();
     for (int employer = 1; employer <= employers; employer++) {
-      for (Field line : lines) {
+      for (String fieldId : lines) {
         questions.add(
             Question.field(
                 AnlageVorsorgeaufwand.ID,
-                AnlageN.employerFieldId(employer, line.id()),
+                AnlageN.employerFieldId(employer, fieldId),
                 Topic.INSURANCE,
                 "Arbeitgeber %d: Welcher Betrag steht auf der Lohnsteuerbescheinigung in %s?"
-                    .formatted(employer, line.label().replace(" (EUR)", ""))));
+                    .formatted(employer, socialInsuranceLabel(fieldId).replace(" (EUR)", ""))));
       }
     }
     if (isPrivate) {
@@ -362,12 +429,22 @@ public final class Interview {
         questions.add(
             Question.field(
                 AnlageVorsorgeaufwand.ID,
-                AnlageVorsorgeaufwand.PRIVATE_FIELDS.get(index).id(),
+                Sections.PRIVATE_HEALTH.fields().get(index).id(),
                 Topic.INSURANCE,
                 PRIVATE_TEXTS.get(index)));
       }
     }
     return questions;
+  }
+
+  /** The label of a social insurance field, with its line on the certificate of the year. */
+  private String socialInsuranceLabel(String fieldId) {
+    Field field =
+        Sections.SOCIAL_INSURANCE.fields().stream()
+            .filter(candidate -> candidate.id().equals(fieldId))
+            .findFirst()
+            .orElseThrow();
+    return certificate.label(fieldId, field.label());
   }
 
   /**
@@ -416,15 +493,27 @@ public final class Interview {
     return AnlageN.employerFieldId(employer, ANOTHER_EMPLOYER);
   }
 
-  private static List<Question> employerQuestions(int employer) {
+  private List<Question> employerQuestions(Answers answers, int employer) {
     List<Question> questions = new ArrayList<>();
-    for (EmployerQuestion question : EMPLOYER_QUESTIONS) {
+    String prefix = "Arbeitgeber " + employer + ": ";
+    String certificateId = AnlageN.employerFieldId(employer, WAGE_CERTIFICATE);
+    questions.add(
+        Question.yesNo(
+            certificateId, Topic.JOB, prefix + "Hast du deine Lohnsteuerbescheinigung?", null));
+    if (YES.equals(answers.text(certificateId))) {
+      questions.add(
+          Question.document(
+              AnlageN.employerFieldId(employer, WAGE_CERTIFICATE_DOCUMENT),
+              Topic.JOB,
+              prefix + "Laden Sie die Lohnsteuerbescheinigung hoch, oder wählen Sie sie aus."));
+    }
+    for (EmployerQuestion question : employerQuestions()) {
       questions.add(
           Question.field(
               AnlageN.ID,
               AnlageN.employerFieldId(employer, question.fieldId()),
               Topic.JOB,
-              "Arbeitgeber " + employer + ": " + question.text()));
+              prefix + question.text()));
     }
     questions.add(
         Question.yesNo(
@@ -435,28 +524,28 @@ public final class Interview {
     return questions;
   }
 
-  public static Optional<Question> find(Answers answers, String id) {
+  public Optional<Question> find(Answers answers, String id) {
     return questions(answers).stream().filter(question -> question.id().equals(id)).findFirst();
   }
 
-  public static List<Question> questionsOf(Answers answers, Topic topic) {
+  public List<Question> questionsOf(Answers answers, Topic topic) {
     return questions(answers).stream().filter(question -> question.topic() == topic).toList();
   }
 
   /** The first question without an answer, or none when the interview is done. */
-  public static Optional<Question> next(Answers answers) {
+  public Optional<Question> next(Answers answers) {
     return questions(answers).stream().filter(question -> !answers.has(question.id())).findFirst();
   }
 
   /** The question after this one in the same topic, or none after the last one of the topic. */
-  public static Optional<Question> nextInTopic(Answers answers, Question question) {
+  public Optional<Question> nextInTopic(Answers answers, Question question) {
     List<Question> topic = questionsOf(answers, question.topic());
     int index = topic.indexOf(question);
     return index + 1 < topic.size() ? Optional.of(topic.get(index + 1)) : Optional.empty();
   }
 
   /** The question before this one in the same topic, or none before the first one. */
-  public static Optional<Question> previousInTopic(Answers answers, Question question) {
+  public Optional<Question> previousInTopic(Answers answers, Question question) {
     List<Question> topic = questionsOf(answers, question.topic());
     int index = topic.indexOf(question);
     return index > 0 ? Optional.of(topic.get(index - 1)) : Optional.empty();
@@ -477,11 +566,11 @@ public final class Interview {
         : Optional.empty();
   }
 
-  public static long answeredCount(Answers answers) {
+  public long answeredCount(Answers answers) {
     return questions(answers).stream().filter(question -> answers.has(question.id())).count();
   }
 
-  public static boolean isDone(Answers answers) {
+  public boolean isDone(Answers answers) {
     return next(answers).isEmpty();
   }
 
@@ -490,12 +579,12 @@ public final class Interview {
     return switch (question.type()) {
       case YES_NO -> YES.equals(answers.text(question.id()));
       case CHOICE -> question.allows(answers.text(question.id()));
-      case FIELD, CONFIRM -> false;
+      case FIELD, CONFIRM, DOCUMENT -> false;
     };
   }
 
   /** The pages that the return needs, in the order of the questions. */
-  public static List<Step> steps(Answers answers) {
+  public List<Step> steps(Answers answers) {
     List<Step> steps = new ArrayList<>(ALWAYS);
     for (Question question : questions(answers)) {
       if (question.step() != null

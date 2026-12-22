@@ -4,13 +4,23 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="'Übersicht ' + ${taxYear}">Übersicht</title>
-    <link rel="stylesheet" th:href="@{/app.css}">
+    <link rel="stylesheet" th:unless="${export}" th:href="@{/app.css}">
+    <script th:unless="${export}" th:src="@{/webjars/htmx.org/2.0.11/dist/htmx.min.js}" defer></script>
   </head>
   <body>
-    <nav th:replace="~{nav :: nav}"></nav>
+    <!-- The export renders this page without a request, so it leaves out the parts that need one. -->
+    <th:block th:unless="${export}"><nav th:replace="~{nav :: nav}"></nav></th:block>
     <main class="panel">
     <h1 th:text="'Übersicht ' + ${taxYear}">Übersicht</h1>
-    <p>Tragen Sie diese Werte in Mein ELSTER ein. Die Zeilennummern stammen aus den Vordrucken 2022.</p>
+    <p id="exported-on" th:if="${export}" th:text="'Exportiert am ' + ${exportedOn} + '. Die Belege liegen im Ordner „belege“ neben dieser Datei.'">Exportiert am</p>
+    <p th:unless="${export}">
+      <a id="export" th:href="@{/returns/{id}/review/export(id=${returnId})}" download>Übersicht mit Belegen exportieren</a>
+      <span class="help">Eine ZIP-Datei mit dieser Übersicht und allen verknüpften Belegen, als Nachweis der Abgabe.</span>
+    </p>
+    <p th:if="${linesKnown}">Tragen Sie diese Werte in Mein ELSTER ein. Die Zeilennummern stammen aus den Vordrucken <span id="form-year" th:text="${taxYear}">2022</span>. „Zeile“ in einer Bezeichnung meint die Zeile der Lohnsteuerbescheinigung.</p>
+    <th:block th:unless="${linesKnown}"><p th:replace="~{lines-unknown :: notice}"></p></th:block>
+
+    <th:block th:unless="${export}"><section th:replace="~{assistant-chat :: review-check}"></section></th:block>
 
     <section th:replace="~{filing-result :: result}"></section>
 
@@ -26,13 +36,33 @@
       <!-- Each rate and limit of the estimate, with its legal source. -->
       <ul id="limits" class="help">
         <li id="limit-commute" th:with="l=${estimate.limits}"
-            th:text="'Wege zur Arbeit: ' + ${l.perKmFirst20} + ' EUR je vollen Kilometer bis 20 km, ' + ${l.perKmFrom21} + ' EUR ab dem 21. Kilometer, für jeden Tag an der ersten Tätigkeitsstätte. Ohne eigenen oder überlassenen Kraftwagen höchstens ' + ${l.commuteLimit} + ' EUR im Jahr. Quelle: § 9 Abs. 1 Satz 3 Nr. 4 Satz 2 und 8 EStG. Arbeitgeberleistungen mindern den Betrag: § 9 Abs. 1 Satz 3 Nr. 4 Satz 5, § 3 Nr. 15 Satz 3 und § 40 Abs. 2 Satz 2 Nr. 1 EStG.'">Wege zur Arbeit</li>
+            th:text="'Wege zur Arbeit: ' + (${l.sources.commute.oneRate} ? ${l.perKmFirst20} + ' EUR je vollen Kilometer' : ${l.perKmFirst20} + ' EUR je vollen Kilometer bis 20 km, ' + ${l.perKmFrom21} + ' EUR ab dem 21. Kilometer') + ', für jeden Tag an der ersten Tätigkeitsstätte. Ohne eigenen oder überlassenen Kraftwagen höchstens ' + ${l.commuteLimit} + ' EUR im Jahr. Quelle: ' + ${l.sources.commute.source} + '. Arbeitgeberleistungen mindern den Betrag: § 9 Abs. 1 Satz 3 Nr. 4 Satz 5, § 3 Nr. 15 Satz 3 und § 40 Abs. 2 Satz 2 Nr. 1 EStG.'">Wege zur Arbeit</li>
         <li id="limit-home-office" th:with="l=${estimate.limits}"
-            th:text="'Homeoffice: ' + ${l.homeOfficePerDay} + ' EUR für jeden Tag nur zu Hause, höchstens ' + ${l.homeOfficeLimit} + ' EUR im Jahr. Quelle: § 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG mit § 9 Abs. 5 EStG.'">Homeoffice</li>
+            th:text="'Homeoffice: ' + ${l.homeOfficePerDay} + ' EUR für jeden ' + ${l.sources.homeOfficeDays} + ', höchstens ' + ${l.homeOfficeLimit} + ' EUR im Jahr. Quelle: ' + ${l.sources.homeOffice} + ' mit § 9 Abs. 5 EStG.'">Homeoffice</li>
         <li>Erfasste Ausgaben: die Summe der Beträge, die Sie als Werbungskosten erfasst haben. Die App verteilt keine Kosten über mehrere Jahre (Absetzung für Abnutzung, § 9 Abs. 1 Satz 3 Nr. 6 und 7 EStG). Prüfen Sie das bei teuren Arbeitsmitteln selbst.</li>
       </ul>
       <p th:if="${estimate.aboveLumpSum}">Ihre Werbungskosten liegen über dem Pauschbetrag. Sie zählen daher in voller Höhe.</p>
       <p th:unless="${estimate.aboveLumpSum}">Ihre Werbungskosten liegen nicht über dem Pauschbetrag. Das Finanzamt setzt daher den Pauschbetrag an.</p>
+      <p id="union-fees" th:if="${estimate.limits.sources.unionFeesBesideLumpSum}">Beiträge an Gewerkschaften zählen neben dem Pauschbetrag (§ 9a Satz 3 EStG). Tragen Sie sie daher auch dann ein, wenn Ihre Werbungskosten nicht über dem Pauschbetrag liegen.</p>
+      <p class="help">Dies ist eine Schätzung. Das Finanzamt berechnet die Beträge.</p>
+    </section>
+
+    <section id="medical-estimate" th:if="${medical.hasCosts}" th:with="m=${medical}">
+      <h2>Krankheitskosten im Vergleich zur zumutbaren Belastung</h2>
+      <table>
+        <tr><td>Krankheitskosten</td><td class="amount" th:text="${m.costs}">0,00</td></tr>
+        <tr><td>Erstattungen</td><td class="amount" th:text="${m.refunds}">0,00</td></tr>
+        <tr><th>Belastung</th><th class="amount" th:text="${m.burden}">0,00</th></tr>
+        <tr><td>Gesamtbetrag der Einkünfte, geschätzt</td><td class="amount" th:text="${m.totalIncome}">0,00</td></tr>
+        <tr><td th:text="'Zumutbare Belastung, ' + ${m.group} + ': ' + ${m.percents} + ' Prozent'">Zumutbare Belastung</td><td class="amount" th:text="${m.reasonableBurden}">0,00</td></tr>
+        <tr th:if="${m.wageKnown}"><th>Abziehbarer Teil</th><th id="medical-deductible" class="amount" th:text="${m.deductible}">0,00</th></tr>
+      </table>
+      <p id="medical-wage-missing" class="warning" th:unless="${m.wageKnown}">Der abziehbare Teil fehlt noch: Tragen Sie zuerst den Bruttoarbeitslohn in Anlage N ein.</p>
+      <ul class="help">
+        <li>Nur der Teil der Belastung über der zumutbaren Belastung mindert den Gesamtbetrag der Einkünfte (§ 33 Abs. 1 EStG).</li>
+        <li>Zumutbare Belastung: die Prozentsätze von § 33 Abs. 3 EStG für einen Gesamtbetrag der Einkünfte bis 15.340 EUR, bis 51.130 EUR und darüber. Jede Stufe hat ihren eigenen Prozentsatz (H 33.1-33.4 EStH, Zumutbare Belastung).</li>
+        <li>Gesamtbetrag der Einkünfte: der Bruttoarbeitslohn aller Arbeitgeber, abzüglich der Werbungskosten oder des höheren Arbeitnehmer-Pauschbetrags (§ 2 Abs. 3 und § 9a EStG). Andere Einkünfte kennt die App nicht. Den Altersentlastungsbetrag und den Entlastungsbetrag für Alleinerziehende zieht die Schätzung nicht ab.</li>
+      </ul>
       <p class="help">Dies ist eine Schätzung. Das Finanzamt berechnet die Beträge.</p>
     </section>
 
@@ -46,6 +76,10 @@
           <td th:text="${cost.topic}">Kategorie</td>
           <td th:text="${cost.description}">Beschreibung</td>
           <td class="amount" th:text="${cost.amount}">0,00</td>
+          <td class="source" th:with="source=${cost.source}">
+            <a th:if="${source.href != null}" th:href="${source.href}" target="_blank" th:text="${source.label}">Beleg</a>
+            <span th:unless="${source.href != null}" th:text="${source.label}">Beleg fehlt</span>
+          </td>
         </tr>
       </table>
     </section>
@@ -56,16 +90,22 @@
         <p>Es fehlt:</p>
         <ul><li th:each="field : ${review.missing}" th:text="${field.label}">Feld</li></ul>
       </div>
+      <ul class="review-notes help" th:unless="${#lists.isEmpty(review.notes)}">
+        <li th:each="note : ${review.notes}" th:text="${note}">Hinweis</li>
+      </ul>
       <th:block th:each="section : ${review.sections}">
         <h3 th:text="${section.title}">Abschnitt</h3>
         <table>
-          <thead><tr><th>Zeile</th><th>Feld</th><th>Wert</th><th>Nachweis</th></tr></thead>
+          <thead><tr><th>Zeile</th><th>Feld</th><th>Wert</th><th>Quelle</th></tr></thead>
           <tbody>
             <tr th:each="line : ${section.lines}">
               <td th:text="${line.line}">1</td>
               <td th:text="${line.label}">Bezeichnung</td>
               <td class="amount" th:text="${line.value}">Wert</td>
-              <td th:text="${line.evidence}">Nachweis</td>
+              <td class="source" th:with="source=${line.source}">
+                <a th:if="${source.href != null}" th:href="${source.href}" target="_blank" th:text="${source.label}">Beleg</a>
+                <span th:unless="${source.href != null}" th:text="${source.label}">eigene Angabe</span>
+              </td>
             </tr>
           </tbody>
         </table>

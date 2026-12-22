@@ -39,8 +39,13 @@ public interface FormModule {
                     field.line(),
                     field.label(),
                     field.kind().display(answers.text(field.id())),
-                    ""))
+                    new Source.Answer(field.id())))
         .toList();
+  }
+
+  /** Hints for the review beyond the lines, such as a rule that the app does not compute. */
+  default List<String> notes(Answers answers, List<Expense> expenses) {
+    return List.of();
   }
 
   default List<Field> missing(Answers answers) {

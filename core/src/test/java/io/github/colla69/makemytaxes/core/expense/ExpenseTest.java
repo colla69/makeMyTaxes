@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import io.github.colla69.makemytaxes.core.TaxYear;
+import io.github.colla69.makemytaxes.core.document.DocumentRef;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
@@ -34,10 +35,17 @@ class ExpenseTest {
   }
 
   @Test
-  void anExpenseWithoutAReceiptHasNoEvidence() {
+  void aLinkedDocumentOrAStatedBasisIsEvidenceAndAReceiptNoteIsNot() {
     var payment = new Payment(LocalDate.of(2022, 3, 1), Money.ofCents(100));
 
     assertThat(new Expense(payment, WORK_LAPTOP, "  ").hasEvidence()).isFalse();
-    assertThat(new Expense(payment, WORK_LAPTOP, "laptop.pdf").hasEvidence()).isTrue();
+    assertThat(new Expense(payment, WORK_LAPTOP, "laptop.pdf").hasEvidence()).isFalse();
+    assertThat(
+            new Expense(payment, WORK_LAPTOP, new Evidence("", new DocumentRef(1, "laptop.pdf"), "")).hasEvidence())
+        .isTrue();
+    assertThat(new Expense(payment, WORK_LAPTOP, new Evidence("", null, "12 days")).hasEvidence())
+        .isTrue();
+    assertThat(new Expense(payment, WORK_LAPTOP, new Evidence("", null, "  ")).hasEvidence())
+        .isFalse();
   }
 }

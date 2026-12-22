@@ -4,6 +4,50 @@ body {
   width: 80%;
 }
 
+/*
+ * All edges are slightly round. A rounded control loses the look of the browser, so the controls
+ * get their own border and background.
+ */
+:root {
+  --radius: 0.375rem;
+}
+
+button,
+input,
+select,
+textarea {
+  border: 1px solid #9aa1a9;
+  border-radius: var(--radius);
+}
+
+button {
+  background: #f3f4f6;
+  color: #222;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.3rem 0.75rem;
+}
+
+button:hover {
+  background: #e4e7eb;
+}
+
+input,
+select,
+textarea {
+  background: #fff;
+}
+
+dialog {
+  border: 1px solid #9aa1a9;
+  border-radius: 0.5rem;
+}
+
+iframe,
+img {
+  border-radius: var(--radius);
+}
+
 .fields {
   column-gap: 0.75rem;
   display: grid;
@@ -53,6 +97,20 @@ body {
   font: inherit;
   height: 2.25rem;
   padding: 0 0.5rem;
+}
+
+/* The name of a person on the start page, with the edit link at the right end of the same line. */
+.person-head {
+  align-items: baseline;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.year-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .form-buttons {
@@ -138,6 +196,32 @@ td {
   color: #8a5a00;
 }
 
+/* The check of the values of a certificate, a modal dialog. */
+.document-check {
+  max-width: 60rem;
+  width: 90vw;
+}
+
+/* A popup where the user decides after the app refused an action. */
+.popup {
+  max-width: 40rem;
+}
+
+.popup .form-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.document-check tr.differs {
+  background: #fdecee;
+}
+
+.document-check tr.differs .mark,
+.certificate-check.differs .mark {
+  color: #b00020;
+  font-weight: bold;
+}
+
 nav {
   display: flex;
   flex-direction: column;
@@ -197,6 +281,25 @@ nav {
   padding: 1rem 1.5rem 1.5rem;
 }
 
+/* The certificate beside the fields that come from it. */
+.with-document {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.certificate-view {
+  width: 100%;
+  height: 70vh;
+  border: 1px solid #ccc;
+}
+
+@media (max-width: 50rem) {
+  .with-document {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .line {
   color: #555;
   display: inline-block;
@@ -207,6 +310,96 @@ nav {
   color: #555;
   font-size: 0.9rem;
   margin: 0.25rem 0 0;
+}
+
+/* A value that the assistant read from a receipt, so the user checks it. */
+.read-mark {
+  color: #1a5e9a;
+  font-size: 0.85rem;
+  font-style: italic;
+  margin: 0.25rem 0 0;
+}
+
+/* A value that the assistant read from a receipt but is unsure about, so the user decides. */
+.unsure-mark {
+  color: #8a4b00;
+  font-size: 0.85rem;
+  font-style: italic;
+  margin: 0.25rem 0 0;
+}
+
+/* A value that was not read from a receipt, so the user fills it. */
+.missing-mark {
+  color: #8a4b00;
+  font-size: 0.85rem;
+  font-weight: bold;
+  margin: 0.25rem 0 0;
+}
+
+.field.missing input,
+.field.missing select {
+  background: #fff4e0;
+  border: 2px solid #c77700;
+}
+
+/* A wrapper that only groups its fields, so they stay in the grid of the form. */
+.fields > .contents {
+  display: contents;
+}
+
+.fields > .contents[hidden] {
+  display: none;
+}
+
+.fields > .contents > p {
+  grid-column: 1 / -1;
+}
+
+/* A group of fields on a form, such as the evidence of an expense. Its fields share one grid. */
+fieldset.fields {
+  border: none;
+  margin: 0 0 1rem;
+  min-inline-size: 0;
+  padding: 0;
+}
+
+fieldset.fields > legend {
+  font-weight: bold;
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+
+/* The check of a read receipt, a modal dialog: the receipt beside the fields. */
+.receipt-check {
+  max-width: 75rem;
+  width: 95vw;
+}
+
+.receipt-check .close {
+  position: absolute;
+  right: 0.5rem;
+  top: 0.5rem;
+}
+
+.receipt-check-body {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.receipt-check .fields {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.receipt-preview iframe {
+  border: 1px solid #ccc;
+  height: 70vh;
+  width: 100%;
+}
+
+.receipt-preview img {
+  max-width: 100%;
 }
 
 /* A small "?" beside a label. Its Italian hint shows on hover. */
@@ -249,6 +442,30 @@ form.inline {
   margin-left: 0.5rem;
 }
 
+/* The preview of a document, a modal dialog above the list. */
+.preview-dialog {
+  max-width: 60rem;
+  width: 90vw;
+}
+
+.preview-dialog .close {
+  position: absolute;
+  right: 0.5rem;
+  top: 0.5rem;
+}
+
+#document-preview iframe,
+.preview-dialog iframe {
+  border: 1px solid #ccc;
+  height: 80vh;
+  width: 100%;
+}
+
+#document-preview img,
+.preview-dialog img {
+  max-width: 100%;
+}
+
 .answered li {
   margin-bottom: 0.4rem;
 }
@@ -279,4 +496,105 @@ form.inline {
 
 .saved {
   color: #1b6e2c;
+}
+
+/*
+ * The chat with the assistant is a fixed column on the right, from the top to the bottom of the
+ * window. Only the messages scroll; the question field stays at the bottom. The page sits to the
+ * left of the column.
+ */
+body:has(#assistant-chat) {
+  margin-left: 2rem;
+  margin-right: calc(var(--assistant-width) + 2rem);
+  width: auto;
+}
+
+:root {
+  --assistant-width: 24rem;
+}
+
+.assistant-chat {
+  background: #fff;
+  border-left: 1px solid #9aa1a9;
+  bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 0 1rem 0.5rem;
+  position: fixed;
+  right: 0;
+  top: 0;
+  width: var(--assistant-width);
+  z-index: 10;
+}
+
+.assistant-chat h2 {
+  font-size: 1.1rem;
+  margin-bottom: 0;
+}
+
+#assistant-conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.assistant-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.assistant-messages {
+  list-style: none;
+  padding: 0;
+}
+
+.assistant-messages li {
+  border-radius: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  white-space: pre-wrap;
+}
+
+.assistant-messages .from-user {
+  background: #e4e7eb;
+  margin-left: 2rem;
+}
+
+.assistant-messages .from-assistant,
+.assistant-messages .assistant-writing {
+  background: #eef6ef;
+  margin-right: 2rem;
+}
+
+.assistant-reading {
+  color: #555b61;
+  font-style: italic;
+}
+
+.assistant-ask textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.assistant-proposals ul {
+  list-style: none;
+  padding: 0;
+}
+
+.assistant-proposal {
+  border: 1px solid #9aa1a9;
+  border-radius: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0 0.75rem;
+}
+
+.proposal-value {
+  font-weight: 600;
+}
+
+.assistant-error {
+  color: #b00020;
 }

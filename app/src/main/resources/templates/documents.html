@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>makeMyTaxes</title>
+    <link rel="stylesheet" th:href="@{/app.css}">
+    <script th:src="@{/fields.js}" defer></script>
+    <script th:src="@{/dialog.js}" defer></script>
+    <script th:src="@{/preview.js}" defer></script>
+    <script th:src="@{/webjars/htmx.org/2.0.11/dist/htmx.min.js}" defer></script>
+  </head>
+  <body>
+    <nav th:replace="~{nav :: nav}"></nav>
+    <main class="panel">
+      <h1 th:text="'Belege ' + ${taxYear}">Belege</h1>
+
+      <!-- Without JavaScript, a "Vorschau" button loads the page with this panel. -->
+      <section th:if="${preview}" id="document-preview" th:data-document="${preview.id}"
+               th:data-file-name="${preview.fileName}">
+        <h2 th:text="'Vorschau: ' + ${preview.fileName}">Vorschau: datei.pdf</h2>
+        <p>
+          <a th:href="@{/returns/{r}/documents(r=${returnId})}">Vorschau schließen</a>
+        </p>
+        <img th:if="${preview.image}"
+             th:src="@{/returns/{r}/documents/{d}(r=${returnId},d=${preview.id})}"
+             th:alt="${preview.fileName}">
+        <iframe th:unless="${preview.image}"
+                th:src="@{/returns/{r}/documents/{d}(r=${returnId},d=${preview.id})}"
+                th:title="${preview.fileName}"></iframe>
+      </section>
+      <!-- preview.js loads the panel above for a "Vorschau" button and shows it in this dialog. -->
+      <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-dialog-title">
+        <form method="dialog" class="close">
+          <button aria-label="Vorschau schließen">×</button>
+        </form>
+        <h2 id="preview-dialog-title"></h2>
+        <div class="preview-body"></div>
+      </dialog>
+
+      <form id="document-form"
+            class="fields"
+            method="post"
+            enctype="multipart/form-data"
+            th:action="@{/returns/{id}/documents(id=${returnId})}">
+        <p class="error" th:if="${error}" th:text="${error}">Fehler</p>
+        <div class="field">
+          <label>
+            <span class="field-label">Dateien</span>
+            <input type="file" name="file" required multiple
+                   accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png">
+          </label>
+          <p class="help">
+            Eine oder mehrere Dateien, auch per Ziehen und Ablegen. PDF, JPEG oder PNG, höchstens
+            20 MB je Datei und 100 MB zusammen. Die App erkennt eine Lohnsteuerbescheinigung und
+            eine Lohnabrechnung mit ihrem Monat am Text einer PDF. Bei jeder anderen Datei fragt sie
+            nach der Art.
+          </p>
+        </div>
+        <p class="form-buttons">
+          <button>Hochladen</button>
+        </p>
+      </form>
+
+      <!-- One line per file of an upload of several files. -->
+      <section th:if="${uploadResults}" id="upload-results">
+        <h2>Ergebnis des Uploads</h2>
+        <ul>
+          <li th:each="result : ${uploadResults}"
+              th:classappend="${result.stored} ? 'stored' : 'not-stored'"
+              th:data-file-name="${result.fileName}"
+              th:text="'„' + ${result.fileName} + '“: ' + (${result.stored} ? 'gespeichert als ' : '') + ${result.text}">
+            „datei.pdf“: gespeichert als Lohnabrechnung März 2025
+          </li>
+        </ul>
+      </section>
+
+      <!-- The files that wait for their kind. The app stores none of them before the user chooses. -->
+      <section th:if="${!waiting.isEmpty()}" id="waiting">
+        <h2>Dateien ohne Art</h2>
+        <p class="help">
+          Die App hat diese Dateien nicht erkannt und noch nicht gespeichert. Bitte für jede Datei
+          die Art wählen.
+        </p>
+        <ul>
+          <li th:each="file : ${waiting}" th:data-file-name="${file.fileName}">
+            <span th:text="${file.fileName}">datei.pdf</span>
+            <a th:href="@{/returns/{r}/documents(r=${returnId},pending=${file.token})}">Art wählen</a>
+          </li>
+        </ul>
+      </section>
+
+      <!-- What the app stored the last upload as, so the user can check it. -->
+      <p th:if="${recognized}" id="recognized" class="note">
+        <span th:text="'„' + ${recognized.fileName} + '“ gespeichert als: ' + ${recognized.text}">
+          „datei.pdf“ gespeichert als: Lohnabrechnung März 2025
+        </span>
+        <a th:href="@{/returns/{r}/documents(r=${returnId},correct=${recognized.id})}">Art oder Monat korrigieren</a>
+      </p>
+
+      <!-- The kind of one file: a file the app could not recognize, or a correction. -->
+      <section th:if="${kindForm}" id="kind-form">
+        <h2 th:text="'Art von „' + ${kindForm.fileName} + '“'">Art von „datei.pdf“</h2>
+        <p class="help" th:if="${kindForm.cancelAction}">
+          Die App hat nicht erkannt, was diese Datei ist. Sie speichert die Datei erst, wenn Sie die
+          Art wählen. Eine Lohnabrechnung braucht auch ihren Monat.
+        </p>
+        <img th:if="${kindForm.image}" th:src="@{${kindForm.fileHref}}" th:alt="${kindForm.fileName}">
+        <iframe th:unless="${kindForm.image}" th:src="@{${kindForm.fileHref}}"
+                th:title="${kindForm.fileName}"></iframe>
+        <form class="fields" method="post" th:action="@{${kindForm.action}}">
+          <p class="error" th:if="${kindError}" th:text="${kindError}">Fehler</p>
+          <div th:replace="~{fields :: field(name='kind', label='Art', options=${kinds}, value=${kindForm.kind}, blankOption=false)}"></div>
+          <div th:replace="~{fields :: field(name='month', label='Monat', options=${months}, value=${kindForm.month}, blankOption=true, help='Nur für eine Lohnabrechnung.')}"></div>
+          <p class="form-buttons">
+            <button>Speichern</button>
+          </p>
+        </form>
+        <form th:if="${kindForm.cancelAction}" method="post" th:action="@{${kindForm.cancelAction}}">
+          <button>Abbrechen</button>
+        </form>
+        <a th:unless="${kindForm.cancelAction}" th:href="@{/returns/{r}/documents(r=${returnId})}">Abbrechen</a>
+      </section>
+
+      <h2>Lohnabrechnungen</h2>
+      <table id="payslips">
+        <thead>
+          <tr><th>Monat</th><th>Lohnabrechnung</th><th>Steuer-Brutto</th><th>Lohnsteuer</th><th>Herkunft</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="row : ${payslipMonths}" th:data-month="${row.month}"
+              th:classappend="${row.payslip == null} ? 'missing'">
+            <td th:text="${row.month}">Januar</td>
+            <td th:if="${row.payslip == null}">fehlt</td>
+            <td th:if="${row.payslip != null}">
+              <a th:href="@{/returns/{r}/documents/{d}(r=${returnId},d=${row.payslip.documentId})}"
+                 target="_blank" rel="noopener"
+                 th:text="${row.payslip.fileName}">abrechnung.pdf</a>
+              <form method="get" class="inline preview"
+                    th:action="@{/returns/{r}/documents(r=${returnId})}">
+                <input type="hidden" name="preview" th:value="${row.payslip.documentId}">
+                <button>Vorschau</button>
+              </form>
+            </td>
+            <td class="amount" th:text="${row.value == null} ? '' : ${row.taxableGross}">1,00</td>
+            <td class="amount" th:text="${row.value == null} ? '' : ${row.wageTax}">1,00</td>
+            <td class="sources">
+              <ul th:if="${!row.sources.isEmpty()}">
+                <li th:each="source : ${row.sources}" th:text="${source}">Korrektur in abrechnung.pdf</li>
+              </ul>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <section th:if="${payslipYearChecks}" id="payslip-year-check">
+        <h3>Summe der Monate und Jahressumme</h3>
+        <p class="help">
+          Jeder Monat enthält seine Korrekturen aus allen Lohnabrechnungen des Jahres.
+          <span th:text="${payslipYearSource}">Die Jahressumme steht in der Lohnabrechnung für Dezember.</span>
+          Eine Korrektur, die mehrere Abrechnungen mit denselben Beträgen zeigen, zählt einmal.
+          Wenn die Summen nicht übereinstimmen, fehlt ein Monat oder eine Korrektur, oder eine
+          wiederholte Korrektur war doch eine neue. Die App rät keinen Wert.
+        </p>
+        <table>
+          <thead>
+            <tr><th>Betrag</th><th>Summe der Monate</th><th>Jahressumme</th><th>Ergebnis</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="row : ${payslipYearChecks}">
+              <td th:text="${row.amount}">Lohnsteuer</td>
+              <td class="amount" th:text="${row.sum}">1,00</td>
+              <td class="amount" th:text="${row.compared}">1,00</td>
+              <td th:text="${row.result}">stimmt überein</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section th:if="${payslipChecks}" id="payslip-check">
+        <h3>Vergleich mit der Lohnsteuerbescheinigung</h3>
+        <p class="help">
+          Die Summen enthalten nur die vorhandenen Monate. Die App ändert keinen Wert der Erklärung.
+        </p>
+        <p class="note" th:if="${certificateNote}" th:text="${certificateNote}">Hinweis</p>
+        <table>
+          <thead>
+            <tr><th>Betrag</th><th>Summe der Lohnabrechnungen</th><th>Lohnsteuerbescheinigung</th><th>Ergebnis</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="row : ${payslipChecks}">
+              <td th:text="${row.amount}">Lohnsteuer</td>
+              <td class="amount" th:text="${row.sum}">1,00</td>
+              <td class="amount" th:text="${row.compared}">1,00</td>
+              <td th:text="${row.result}">stimmt überein</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <h2>Dokumente</h2>
+      <!--
+        The check of a new version. Nothing changes before "Übernehmen". "Abbrechen" deletes the
+        new version, so the old document and all values stay.
+      -->
+      <section th:if="${replaceOld}" id="version-check">
+        <h3 th:if="${replaceMonth}"
+            th:text="${replaceMonth} + ' hat schon eine Lohnabrechnung: „' + ${replaceOld.fileName()} + '“'">
+          März hat schon eine Lohnabrechnung
+        </h3>
+        <p class="help" th:if="${replaceMonth}"
+           th:text="'Mit „Übernehmen“ wird „' + ${replaceNew.fileName()} + '“ die Lohnabrechnung des Monats, und die alte Datei wird gelöscht. Mit „Abbrechen“ bleibt die alte Lohnabrechnung, und die neue Datei wird gelöscht.'">
+          Hinweis
+        </p>
+        <h3 th:unless="${replaceMonth}" th:text="'Neue Version von „' + ${replaceOld.fileName()} + '“ prüfen'">Neue Version prüfen</h3>
+        <p class="help" th:unless="${replaceMonth}" th:text="'Die App hat diese Werte aus „' + ${replaceNew.fileName()} + '“ gelesen. Mit „Übernehmen“ ersetzen sie die bisherigen Werte, und die neue Version wird ihr Beleg. Die alte Datei wird gelöscht. Werte, die Sie selbst eingegeben haben, bleiben.'">
+          Hinweis
+        </p>
+        <table th:unless="${#lists.isEmpty(replaceRows)}">
+          <thead>
+            <tr><th>Feld</th><th>Bisheriger Wert</th><th>Neue Version</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="row : ${replaceRows}" th:data-field="${row.fieldId}"
+                th:classappend="${row.missing} ? 'missing'">
+              <td th:text="${row.label}">Feld</td>
+              <td class="current" th:text="${row.current}">1,00</td>
+              <td class="replacement"
+                  th:text="${row.missing} ? 'nicht gefunden: das Feld wird leer, Beleg fehlt' : ${row.replacement}">2,00</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="form-buttons">
+          <form method="post"
+                th:action="@{/returns/{r}/documents/{d}/replace/{n}(r=${returnId},d=${replaceOld.id()},n=${replaceNew.id()})}">
+            <button>Übernehmen</button>
+          </form>
+          <form method="post"
+                th:action="@{/returns/{r}/documents/{d}/replace/{n}/cancel(r=${returnId},d=${replaceOld.id()},n=${replaceNew.id()})}">
+            <button>Abbrechen</button>
+          </form>
+        </div>
+      </section>
+      <!-- dialog.js opens this popup as a modal dialog when the page loads. -->
+      <dialog th:if="${deleteDocument}" id="delete-dialog" class="popup" data-show-modal
+              aria-labelledby="delete-dialog-title">
+        <h2 id="delete-dialog-title">Dokument ist ein Beleg</h2>
+        <p th:text="'„' + ${deleteDocument.fileName()} + '“ ist der Beleg dieser Einträge:'">
+          „datei.pdf“ ist der Beleg dieser Einträge:
+        </p>
+        <ul>
+          <li th:each="use : ${deleteUses}">
+            <a th:href="@{${use.href}}" th:text="${use.label}">Eintrag</a>
+          </li>
+        </ul>
+        <p class="help">
+          Wenn Sie das Dokument trotzdem löschen, behalten die Einträge ihre Werte. Bei jedem
+          Eintrag steht dann „Beleg fehlt“, bis er einen neuen Beleg hat.
+        </p>
+        <div class="form-buttons">
+          <form method="post"
+                th:action="@{/returns/{r}/documents/{d}/delete(r=${returnId},d=${deleteDocument.id()})}">
+            <input type="hidden" name="anyway" value="true">
+            <button>Trotzdem löschen</button>
+          </form>
+          <form method="dialog">
+            <button>Abbrechen</button>
+          </form>
+        </div>
+      </dialog>
+      <table id="documents">
+        <thead>
+          <tr><th>Datei</th><th>Art</th><th>Größe</th><th>Hochgeladen am</th><th></th><th></th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="row : ${rows}" th:data-document="${row.id}">
+            <td>
+              <a th:href="@{/returns/{r}/documents/{d}(r=${returnId},d=${row.id})}"
+                 target="_blank" rel="noopener"
+                 th:text="${row.fileName}">datei.pdf</a>
+            </td>
+            <td th:text="${row.kind}">Art</td>
+            <td class="amount" th:text="${row.size}">1 KB</td>
+            <td th:text="${row.uploadedOn}">01.01.2022</td>
+            <td>
+              <form method="get" class="preview" th:action="@{/returns/{r}/documents(r=${returnId})}">
+                <input type="hidden" name="preview" th:value="${row.id}">
+                <button>Vorschau</button>
+              </form>
+            </td>
+            <td>
+              <form method="post" enctype="multipart/form-data" class="new-version"
+                    th:action="@{/returns/{r}/documents/{d}/replace(r=${returnId},d=${row.id})}">
+                <input type="file" name="file" required
+                       th:aria-label="'Neue Version von ' + ${row.fileName}"
+                       accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png">
+                <button>Neue Version hochladen</button>
+              </form>
+            </td>
+            <td th:if="${confirmDelete != row.id}">
+              <form method="get" th:action="@{/returns/{r}/documents(r=${returnId})}">
+                <input type="hidden" name="delete" th:value="${row.id}">
+                <button>Löschen</button>
+              </form>
+            </td>
+            <td th:if="${confirmDelete == row.id}" class="confirm-delete">
+              <form method="post"
+                    th:action="@{/returns/{r}/documents/{d}/delete(r=${returnId},d=${row.id})}">
+                <span>Wirklich löschen?</span>
+                <button>Ja, löschen</button>
+                <a th:href="@{/returns/{r}/documents(r=${returnId})}">Abbrechen</a>
+              </form>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+  </body>
+</html>

@@ -2,6 +2,7 @@ package io.github.colla69.makemytaxes.app.web;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,10 +41,18 @@ class FormBrowserTest {
           "wageTaxAllowance",
           "specialPayment",
           "certificateS",
+          "remarried",
+          "parentsSplit",
+          "spouseAbroad",
+          "treatedAsResident",
+          "lossCarryForward",
+          "untaxedCapitalIncome",
           "officeRequest");
 
   /** The browser rounds column widths, so two equal columns can differ by a part of a pixel. */
   private static final double LAYOUT_ROUNDING = 0.1;
+
+  private static final String NO_RULES = "Für dieses Jahr gibt es noch keine Regeln.";
 
   /** The tabs of the forms with fields. */
   private static final List<String> FORM_TABS =
@@ -52,6 +61,7 @@ class FormBrowserTest {
           "Anlage N",
           "Anlage Vorsorgeaufwand",
           "Haushaltsnahe Aufwendungen",
+          "Außergewöhnliche Belastungen",
           "Abgabepflicht");
 
   @TempDir static Path databaseFolder;
@@ -100,6 +110,42 @@ class FormBrowserTest {
     assertThat(page.locator("#filing-result")).containsText("Sie müssen diese Erklärung abgeben");
     assertThat(page.locator("#filing-result")).containsText("§ 46 Abs. 2 Nr. 2 EStG");
     assertThat(page.locator("#filing-result")).containsText("endete am 02.10.2023");
+  }
+
+  @Test
+  void aYesToTheLossCarriedForwardMakesTheReturnMandatory() {
+    Page page = browser.newPage();
+    openANewReturn(page, "2022");
+    link(page, "Abgabepflicht").click();
+
+    for (String question : QUESTIONS) {
+      field(page, question).selectOption("NO");
+    }
+    field(page, "lossCarryForward").selectOption("YES");
+    save(page);
+
+    assertThat(page.locator("#filing-result")).containsText("Sie müssen diese Erklärung abgeben");
+    assertThat(page.locator("#filing-result")).containsText("§ 56 Satz 2 EStDV");
+  }
+
+  @Test
+  void theEdgesOfControlsAndPanelsAreRound() {
+    Page page = browser.newPage();
+    openANewReturn(page, "2022");
+    assertRound(page.getByLabel("Datum"));
+    link(page, "Abgabepflicht").click();
+
+    List<Locator> edges = List.of(
+        page.locator("#answers select").first(),
+        page.locator("#answers").getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Speichern")),
+        page.locator("main.panel"),
+        page.locator("nav .tabs a").first());
+    edges.forEach(FormBrowserTest::assertRound);
+  }
+
+  private static void assertRound(Locator element) {
+    String radius = (String) element.evaluate("e => getComputedStyle(e).borderTopLeftRadius");
+    assertNotEquals("0px", radius, "A sharp edge: " + element);
   }
 
   @Test
@@ -210,6 +256,7 @@ class FormBrowserTest {
     page.getByLabel("Datum").fill("03.02.2022");
     page.getByLabel("Betrag (EUR)").fill("10,00");
     page.getByLabel("Beschreibung").fill("Made-up cable");
+    page.getByLabel("Grundlage").fill("Made-up 12 days");
     page.getByLabel("Beschreibung").press("Enter");
     assertThat(page.locator("#expenses tbody tr")).hasCount(1);
 
@@ -234,6 +281,7 @@ class FormBrowserTest {
     page.getByLabel("Datum").fill("03.02.2022");
     page.getByLabel("Betrag (EUR)").fill("10,00");
     page.getByLabel("Beschreibung").fill("Made-up cable");
+    page.getByLabel("Grundlage").fill("Made-up 12 days");
     page.getByLabel("Beschreibung").press("Enter");
     assertThat(page.locator("#expenses tbody tr")).hasCount(1);
   }
@@ -314,8 +362,8 @@ class FormBrowserTest {
     page.getByLabel("Betrag (EUR)").fill("1.500,00");
     page.getByLabel("Kategorie").selectOption("WORK_EQUIPMENT");
     page.getByLabel("Beschreibung").fill("Made-up laptop");
-    page.getByLabel("Beleg").fill("made-up-laptop.pdf");
-    page.getByLabel("Beleg").press("Enter");
+    page.getByLabel("Grundlage").fill("Made-up 12 days");
+    page.getByLabel("Grundlage").press("Enter");
     assertThat(page.locator("#expenses tbody tr")).hasCount(1);
 
     link(page, "Hauptvordruck").click();
@@ -357,7 +405,12 @@ class FormBrowserTest {
     Locator laptop = anlageN.locator("tr").filter(new Locator.FilterOptions().setHasText("Made-up laptop"));
     assertThat(laptop.locator("td").nth(0)).hasText("42");
     assertThat(laptop).containsText("1.500,00");
-    assertThat(laptop).containsText("Bezahlt am 03.02.2022, Beleg: made-up-laptop.pdf");
+    assertThat(laptop).containsText("Made-up laptop, bezahlt am 03.02.2022");
+    assertThat(laptop.locator(".source")).hasText("Grundlage: Made-up 12 days");
+    assertThat(
+            main.locator("tr").filter(new Locator.FilterOptions().setHasText("Made-up Finanzamt"))
+                .locator(".source"))
+        .hasText("eigene Angabe");
     assertThat(anlageN.locator("tbody tr td:first-child"))
         .hasText(new String[] {"5", "6", "35", "35", "35", "42", "42", "45"});
 
@@ -378,7 +431,72 @@ class FormBrowserTest {
     assertThat(estimate.locator("#limit-home-office")).containsText("5,00 EUR");
     assertThat(estimate.locator("#limit-home-office")).containsText("600,00 EUR");
     assertThat(estimate.locator("#limit-home-office")).containsText("§ 4 Abs. 5 Satz 1 Nr. 6b");
+    assertThat(estimate.locator("#limit-home-office")).containsText("Tag nur zu Hause");
+    assertThat(estimate.locator("#union-fees")).hasCount(0);
     assertThat(estimate).containsText("§ 9a Satz 1 Nr. 1 Buchstabe a EStG");
+  }
+
+  /** The lines come from the official forms in law/forms/2024. */
+  @Test
+  void aReturnOf2024HasAllTabsAndAFilledAnlageNReachesTheReview() {
+    Page page = browser.newPage();
+    openANewReturn(page, "2024");
+    for (String form : FORM_TABS) {
+      assertThat(link(page, form)).hasCount(1);
+    }
+
+    page.getByLabel("Datum").fill("05.03.2024");
+    page.getByLabel("Betrag (EUR)").fill("1.500,00");
+    page.getByLabel("Kategorie").selectOption("WORK_EQUIPMENT");
+    page.getByLabel("Beschreibung").fill("Made-up laptop");
+    page.getByLabel("Grundlage").fill("Made-up 12 days");
+    page.getByLabel("Grundlage").press("Enter");
+    assertThat(page.locator("#expenses tbody tr")).hasCount(1);
+
+    link(page, "Hauptvordruck").click();
+    fill(page, "taxOffice", "Made-up Finanzamt");
+    fill(page, "occupation", "Made-up job");
+    save(page);
+    assertThat(page.locator(".saved")).isVisible();
+
+    link(page, "Anlage N").click();
+    fill(page, "taxClass", "1");
+    fill(page, "grossWage", "40.000,00");
+    fill(page, "commuteDays", "10");
+    fill(page, "commuteKm", "30");
+    field(page, "commuteTransport").selectOption("CAR");
+    fill(page, "homeOfficeDays", "20");
+    save(page);
+    assertThat(page.locator(".saved")).isVisible();
+    // The Italian hint must not state the 2022 rule (days only at home) for 2024.
+    Locator homeOfficeHint =
+        page.locator(".field")
+            .filter(new Locator.FilterOptions().setHas(page.locator("[name=homeOfficeDays]")))
+            .locator(".hint-text");
+    assertThat(homeOfficeHint).not().containsText("solo da casa");
+    assertThat(homeOfficeHint).containsText("dipende dall'anno");
+
+    link(page, "Übersicht").click();
+
+    assertThat(page.locator("#form-year")).hasText("2024");
+    Locator main = page.locator(".review-form").filter(new Locator.FilterOptions().setHasText("Hauptvordruck"));
+    Locator anlageN = page.locator(".review-form").filter(new Locator.FilterOptions().setHasText("Anlage N"));
+    assertThat(main.locator("tbody tr td:first-child")).hasText(new String[] {"5", "9", "10", "12"});
+    assertThat(anlageN.locator("tbody tr td:first-child"))
+        .hasText(new String[] {"4", "5", "32", "33", "34 bis 36", "57", "57", "61"});
+
+    // Commuting 10 x (20 x 0,30 + 10 x 0,38) = 98,00, home office 20 x 6,00 = 120,00.
+    Locator estimate = page.locator("#estimate");
+    assertThat(estimate).containsText("98,00");
+    assertThat(estimate).containsText("120,00");
+    assertThat(estimate).containsText("1.718,00");
+    assertThat(estimate).containsText("1.230,00");
+    assertThat(estimate.locator("#limit-home-office")).containsText("6,00 EUR");
+    assertThat(estimate.locator("#limit-home-office")).containsText("1.260,00 EUR");
+    assertThat(estimate.locator("#limit-home-office")).containsText("§ 4 Abs. 5 Satz 1 Nr. 6c");
+    assertThat(estimate.locator("#limit-home-office")).containsText("Anlage N Zeile 61");
+    assertThat(estimate.locator("#limit-home-office"))
+        .containsText("Zeile 62, die die App nicht abdeckt");
   }
 
   @Test
@@ -389,6 +507,7 @@ class FormBrowserTest {
     page.getByLabel("Betrag (EUR)").fill("500,00");
     page.getByLabel("Kategorie").selectOption("HOUSEHOLD_SERVICES");
     page.getByLabel("Beschreibung").fill("Made-up cleaner");
+    page.getByLabel("Grundlage").fill("Made-up 12 days");
     page.getByLabel("Beschreibung").press("Enter");
     assertThat(page.locator("#expenses tbody tr")).hasCount(1);
 
@@ -414,14 +533,163 @@ class FormBrowserTest {
   }
 
   @Test
-  void aReturnWithoutAYearPackHasNoFormsYet() {
+  void a2026ReturnHasAllTabsAndAFilledAnlageNReachesTheReviewWithoutLines() {
     Page page = browser.newPage();
-    openANewReturn(page, "2021");
+    openANewReturn(page, "2026");
 
-    assertThat(page.getByLabel("Datum")).isVisible();
-    assertThat(link(page, "Übersicht")).hasCount(0);
-    assertThat(link(page, "Anlage N")).hasCount(0);
-    assertThat(link(page, "Fragen")).hasCount(0);
+    for (String tab : List.of("Fragen", "Belege", "Übersicht")) {
+      assertThat(link(page, tab)).hasCount(1);
+    }
+    for (String form : FORM_TABS) {
+      link(page, form).click();
+      assertThat(page.locator("#answers")).isVisible();
+      assertThat(page.locator("#lines-unknown")).containsText("keine Zeilennummern");
+      // A form line is a number. A legal source such as "§ 35a Abs. 2 EStG" can stand there too.
+      for (String line : page.locator("#answers .line").allTextContents()) {
+        assertTrue(line.startsWith("§"), "A line number on the 2026 form " + form + ": " + line);
+      }
+      // The hints have no year, so they must not name a certificate line ("punto 3").
+      for (String hint : page.locator(".field .hint-text").allTextContents()) {
+        assertFalse(hint.contains("punt"), "A certificate line in a hint on " + form + ": " + hint);
+      }
+    }
+    assertThat(page.locator("#answers")).containsText("mit mehr als 410,00 Euro erstattet");
+    assertThat(page.locator("#answers")).containsText("13.614,00");
+
+    link(page, "Anlage N").click();
+    fill(page, "taxClass", "1");
+    fill(page, "grossWage", "40.000,00");
+    fill(page, "commuteDays", "10");
+    fill(page, "commuteKm", "30");
+    field(page, "commuteTransport").selectOption("CAR");
+    fill(page, "homeOfficeDays", "20");
+    save(page);
+    assertThat(page.locator(".saved")).isVisible();
+
+    link(page, "Übersicht").click();
+
+    assertThat(page.locator("#lines-unknown")).containsText("keine Zeilennummern");
+    Locator anlageN =
+        page.locator(".review-form").filter(new Locator.FilterOptions().setHasText("Anlage N"));
+    assertThat(anlageN).containsText("40.000,00");
+    assertThat(anlageN.locator("tbody tr td:first-child"))
+        .hasText(new String[] {"", "", "", "", "", ""});
+
+    // Commuting 10 x 30 x 0,38 = 114,00, home office 20 x 6,00 = 120,00.
+    Locator estimate = page.locator("#estimate");
+    assertThat(estimate).containsText("114,00");
+    assertThat(estimate).containsText("120,00");
+    assertThat(estimate).containsText("1.230,00");
+    assertThat(estimate.locator("#limit-commute")).containsText("§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 EStG.");
+    // § 9(1) sentence 3 no. 4 sentence 2 EStG, versions 30.06.2026 and 05.11.2026: one rate.
+    assertThat(estimate.locator("#limit-commute"))
+        .containsText("Wege zur Arbeit: 0,38 EUR je vollen Kilometer, für jeden Tag");
+    assertThat(estimate.locator("#limit-commute")).not().containsText("21. Kilometer");
+    assertThat(estimate.locator("#limit-home-office")).containsText("Nr. 6c Satz 1 und 2 EStG");
+    assertThat(estimate.locator("#limit-home-office")).containsText("1.260,00 EUR");
+    assertThat(estimate.locator("#limit-home-office")).containsText("§ 4 Abs. 5 Satz 1 Nr. 6c");
+    // § 4(5) no. 6c sentences 1 and 2 and § 9a sentence 3 EStG, versions 30.06.2026 and 05.11.2026.
+    assertThat(estimate.locator("#limit-home-office")).containsText("überwiegend zu Hause");
+    assertThat(estimate.locator("#limit-home-office")).not().containsText("nur zu Hause");
+    assertThat(estimate.locator("#union-fees")).containsText("§ 9a Satz 3 EStG");
+  }
+
+  /** The lines come from Anlage N 2023 in {@code law/forms/2023}, page 2 and 3 (2023AnlN032NET). */
+  @Test
+  void aReturnOf2023ShowsAllTabsAndAFilledAnlageNReachesTheReview() {
+    Page page = browser.newPage();
+    openANewReturn(page, "2023");
+
+    assertThat(link(page, "Übersicht")).hasCount(1);
+    assertThat(link(page, "Fragen")).hasCount(1);
+    for (String form : FORM_TABS) {
+      assertThat(link(page, form)).hasCount(1);
+    }
+    assertThat(page.getByText(NO_RULES)).hasCount(0);
+
+    link(page, "Anlage N").click();
+    assertThat(page.locator("#lines-unknown")).hasCount(0);
+    fill(page, "employerName", "Made-up GmbH");
+    fill(page, "taxClass", "1");
+    fill(page, "grossWage", "2345,6");
+    fill(page, "commuteDays", "5");
+    fill(page, "commuteKm", "47");
+    field(page, "commuteTransport").selectOption("CAR");
+    fill(page, "homeOfficeDays", "10");
+    save(page);
+    assertThat(page.locator(".saved")).isVisible();
+
+    link(page, "Übersicht").click();
+
+    assertThat(page.locator("#form-year")).hasText("2023");
+    Locator anlageN =
+        page.locator(".review-form").filter(new Locator.FilterOptions().setHasText("Anlage N"));
+    assertThat(anlageN).containsText("2.345,60");
+    assertThat(anlageN.locator("tbody tr td:first-child"))
+        .hasText(new String[] {"", "4", "5", "32", "33", "34 bis 36", "61"});
+
+    // Home office 10 x 6,00 = 60,00 under § 4(5) no. 6c EStG.
+    Locator estimate = page.locator("#estimate");
+    assertThat(estimate).containsText("60,00");
+    assertThat(estimate.locator("#limit-home-office")).containsText("überwiegend zu Hause");
+    assertThat(estimate.locator("#limit-home-office")).containsText("§ 4 Abs. 5 Satz 1 Nr. 6c");
+    assertThat(estimate.locator("#limit-home-office"))
+        .containsText("Zeile 62, die die App nicht abdeckt");
+    assertThat(estimate.locator("#limit-home-office")).not().containsText("Nr. 6b");
+  }
+
+  @Test
+  void aReturnOfAYearWithADefinitionDoesNotSayItHasNoRules() {
+    Page page = browser.newPage();
+    openANewReturn(page, "2022");
+
+    assertThat(link(page, "Anlage N")).hasCount(1);
+    assertThat(page.getByText(NO_RULES)).hasCount(0);
+  }
+
+  /** The lines come from Anlage N 2025, which {@code Definition2025Test} names. */
+  @Test
+  void aReturnFor2025ShowsAllTabsAndAFilledAnlageNReachesTheReview() {
+    Page page = browser.newPage();
+    openANewReturn(page, "2025");
+
+    assertThat(page.getByText(NO_RULES)).hasCount(0);
+    for (String form : FORM_TABS) {
+      assertThat(link(page, form)).hasCount(1);
+    }
+    assertThat(link(page, "Übersicht")).hasCount(1);
+
+    link(page, "Anlage N").click();
+    fill(page, "employerName", "Made-up GmbH");
+    fill(page, "taxClass", "1");
+    fill(page, "grossWage", "40.000,00");
+    fill(page, "wageTax", "5.000,00");
+    fill(page, "commuteDays", "10");
+    fill(page, "commuteKm", "30");
+    field(page, "commuteTransport").selectOption("CAR");
+    fill(page, "homeOfficeDays", "20");
+    save(page);
+    assertThat(page.locator(".saved")).isVisible();
+
+    link(page, "Übersicht").click();
+
+    assertThat(page.locator("#form-year")).hasText("2025");
+    Locator anlageN =
+        page.locator(".review-form").filter(new Locator.FilterOptions().setHasText("Anlage N"));
+    assertThat(anlageN).not().containsText("Es fehlt");
+    assertThat(anlageN).containsText("Made-up GmbH");
+    assertThat(anlageN.locator("tbody tr td:first-child"))
+        .hasText(new String[] {"", "4", "5", "6", "29", "30", "31 bis 33", "58"});
+
+    // Home office 20 x 6,00 = 120,00 under § 4(5) no. 6c EStG.
+    Locator estimate = page.locator("#estimate");
+    assertThat(estimate).containsText("120,00");
+    assertThat(estimate.locator("#limit-home-office")).containsText("6,00 EUR");
+    assertThat(estimate.locator("#limit-home-office")).containsText("1.260,00 EUR");
+    assertThat(estimate.locator("#limit-home-office")).containsText("§ 4 Abs. 5 Satz 1 Nr. 6c");
+    assertThat(estimate.locator("#limit-home-office"))
+        .containsText("Zeile 59, die die App nicht abdeckt");
+    assertThat(estimate).containsText("1.230,00");
   }
 
   @Test
@@ -455,6 +723,7 @@ class FormBrowserTest {
             "Anlage N",
             "Anlage Vorsorgeaufwand",
             "Haushaltsnahe Aufwendungen",
+            "Außergewöhnliche Belastungen",
             "Abgabepflicht",
             "Übersicht")) {
       link(page, tab).click();
@@ -487,7 +756,9 @@ class FormBrowserTest {
     for (String form : FORM_TABS) {
       link(page, form).click();
       assertThat(page.locator("#answers")).isVisible();
-      assertEquals(3, leftEdges(page).size(), "columns on " + page.url());
+      // A form with fewer than three fields fills only as many columns as it has fields.
+      int fields = page.locator(".field input, .field select").count();
+      assertEquals(Math.min(3, fields), leftEdges(page).size(), "columns on " + page.url());
     }
   }
 
@@ -551,12 +822,6 @@ class FormBrowserTest {
 
     link(page, "Hauptvordruck").click();
     assertThat(page.locator("#answers .field .help").first()).not().isEmpty();
-
-    link(page, "Zurück").click();
-    Locator taxYear = page.getByLabel("Steuerjahr").first();
-    assertThat(taxYear).hasAttribute("type", "number");
-    assertThat(taxYear).hasAttribute("min", "2000");
-    assertThat(taxYear).hasAttribute("max", "2100");
   }
 
   @Test
@@ -702,7 +967,7 @@ class FormBrowserTest {
         page.locator("form input, form select").count(),
         page.locator(".field input, .field select").count(),
         "A control is outside the field component on " + page.url());
-    for (Locator control : page.locator(".field input, .field select").all()) {
+    for (Locator control : visibleControls(page)) {
       BoundingBox box = control.boundingBox();
       assertTrue(
           columns.stream().anyMatch(column -> Math.abs(column - box.x) < LAYOUT_ROUNDING),
@@ -766,10 +1031,15 @@ class FormBrowserTest {
   }
 
   private static List<Double> leftEdges(Page page) {
-    return page.locator(".field input, .field select").all().stream()
+    return visibleControls(page).stream()
         .map(control -> control.boundingBox().x)
         .distinct()
         .toList();
+  }
+
+  // A hidden field, such as the refund for a topic other than Krankheitskosten, has no box to measure.
+  private static List<Locator> visibleControls(Page page) {
+    return page.locator(".field input:visible, .field select:visible").all();
   }
 
   private static Object namesInGroup(Page page, String title) {
@@ -787,10 +1057,8 @@ class FormBrowserTest {
     page.locator("#new-person [name=lastName]").fill(lastName);
     page.locator("#new-person [name=lastName]").press("Enter");
     Locator section = page.locator("section").filter(new Locator.FilterOptions().setHasText(name));
-    section.getByLabel("Steuerjahr").fill(year);
-    section.getByLabel("Steuerjahr").press("Enter");
     section
-        .getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Steuererklärung " + year))
+        .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Steuererklärung " + year))
         .click();
     assertThat(page.getByLabel("Datum")).isVisible();
   }

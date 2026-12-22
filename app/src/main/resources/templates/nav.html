@@ -12,6 +12,8 @@
            th:attr="aria-current=${tab == 'interview'} ? 'page' : null">Fragen</a>
         <a th:href="@{/returns/{id}(id=${returnId})}"
            th:attr="aria-current=${tab == 'expenses'} ? 'page' : null">Ausgaben</a>
+        <a th:href="@{/returns/{id}/documents(id=${returnId})}"
+           th:attr="aria-current=${tab == 'documents'} ? 'page' : null">Belege</a>
         <a th:each="item : ${forms}"
            th:href="@{/returns/{r}/forms/{f}(r=${returnId},f=${item.id})}"
            th:classappend="${done.contains(item.id)} ? 'done'"
@@ -21,6 +23,9 @@
            th:href="@{/returns/{id}/review(id=${returnId})}"
            th:attr="aria-current=${tab == 'review'} ? 'page' : null">Übersicht</a>
       </div>
+      <!-- A year without a definition has no forms, so the tabs above say why they are missing. -->
+      <p th:if="${#lists.isEmpty(forms)}" class="no-rules">Für dieses Jahr gibt es noch keine Regeln.</p>
+      <aside th:replace="~{assistant-chat :: chat}"></aside>
     </nav>
   </body>
 </html>

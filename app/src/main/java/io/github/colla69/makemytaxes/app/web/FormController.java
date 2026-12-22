@@ -1,29 +1,24 @@
 package io.github.colla69.makemytaxes.app.web;
 
-import io.github.colla69.makemytaxes.app.storage.ExpenseStore;
-import io.github.colla69.makemytaxes.app.storage.ExpenseStore.StoredExpense;
+import io.github.colla69.makemytaxes.app.document.CertificatePdfReader;
+import io.github.colla69.makemytaxes.app.storage.DocumentStore;
 import io.github.colla69.makemytaxes.app.storage.FormStore;
-import io.github.colla69.makemytaxes.app.storage.HouseholdStore;
-import io.github.colla69.makemytaxes.core.GermanFormats;
 import io.github.colla69.makemytaxes.core.TaxYear;
-import io.github.colla69.makemytaxes.core.expense.Expense;
-import io.github.colla69.makemytaxes.core.expense.ExpenseSummary;
 import io.github.colla69.makemytaxes.core.filing.FilingCheck;
-import io.github.colla69.makemytaxes.core.form.AnlageN;
 import io.github.colla69.makemytaxes.core.form.Answers;
+import io.github.colla69.makemytaxes.core.form.CertificateEvidence;
+import io.github.colla69.makemytaxes.core.form.CertificateValues;
 import io.github.colla69.makemytaxes.core.form.Field;
 import io.github.colla69.makemytaxes.core.form.FilingCheckForm;
 import io.github.colla69.makemytaxes.core.form.FormModule;
 import io.github.colla69.makemytaxes.core.form.Forms;
-import io.github.colla69.makemytaxes.core.form.ReviewLine;
-import io.github.colla69.makemytaxes.core.form.WorkExpenseEstimate;
-import io.github.colla69.makemytaxes.core.year.YearPack;
-import java.time.LocalDate;
+import io.github.colla69.makemytaxes.core.form.Interview;
+import io.github.colla69.makemytaxes.core.form.WageTaxCertificate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.HttpStatus;
+import java.util.OptionalLong;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -32,73 +27,34 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
-import org.springframework.web.server.ResponseStatusException;
 
 @Controller
 class FormController {
 
-  record FilingView(
-      String status, List<FilingCheck.Reason> yes, List<FilingCheck.Reason> open,
-      String mandatoryDeadline, boolean mandatoryDeadlinePassed, String voluntaryDeadline) {
+  /**
+   * The fields of one section. {@code documentId} is the certificate beside them, or null, and
+   * {@code documentHref} its address.
+   */
+  record FieldGroup(String title, List<Field> fields, Long documentId, String documentHref) {}
 
-    static FilingView of(FilingCheck.Result result) {
-      return new FilingView(
-          result.status().name(),
-          result.yes(),
-          result.open(),
-          GermanFormats.format(result.mandatoryDeadline()),
-          LocalDate.now().isAfter(result.mandatoryDeadline()),
-          GermanFormats.format(result.voluntaryDeadline()));
-    }
-  }
+  /**
+   * One field in the check against a certificate. {@code read} is the value that the app read from
+   * the certificate, or empty if it did not find one. {@code input} is the value on the page, or
+   * the read value if the page has none. {@code readText} is what the dialog shows for the read
+   * value: the value, "leer auf der Bescheinigung" or "nicht gefunden".
+   */
+  record CheckRow(
+      String fieldId, String label, String certificateLine, String kind, String read,
+      String readText, String input) {}
 
-  record EstimateView(
-      String commute, String homeOffice, String listed, String total, String lumpSum,
-      boolean aboveLumpSum, LimitsView limits) {
-
-    static EstimateView of(WorkExpenseEstimate estimate, YearPack pack) {
-      return new EstimateView(
-          GermanFormats.format(estimate.commute()),
-          GermanFormats.format(estimate.homeOffice()),
-          GermanFormats.format(estimate.listed()),
-          GermanFormats.format(estimate.total()),
-          GermanFormats.format(estimate.lumpSum()),
-          estimate.isAboveLumpSum(),
-          LimitsView.of(pack));
-    }
-  }
-
-  /** The rates and limits of the year pack that the estimate uses. The page names their source. */
-  record LimitsView(
-      String perKmFirst20, String perKmFrom21, String commuteLimit, String homeOfficePerDay,
-      String homeOfficeLimit) {
-
-    static LimitsView of(YearPack pack) {
-      return new LimitsView(
-          GermanFormats.format(pack.commutePerKmFirst20()),
-          GermanFormats.format(pack.commutePerKmFrom21()),
-          GermanFormats.format(pack.commuteLimitWithoutCar()),
-          GermanFormats.format(pack.homeOfficePerDay()),
-          GermanFormats.format(pack.homeOfficeLimit()));
-    }
-  }
-
-  record WithoutFormView(String topic, String description, String amount) {}
-
-  record SectionView(String title, List<ReviewLine> lines) {}
-
-  record FormReview(String title, List<SectionView> sections, List<Field> missing) {}
-
-  record FieldGroup(String title, List<Field> fields) {}
-
-  private final HouseholdStore household;
-  private final ExpenseStore expenses;
+  private final ReturnYears years;
   private final FormStore forms;
+  private final DocumentStore documents;
 
-  FormController(HouseholdStore household, ExpenseStore expenses, FormStore forms) {
-    this.household = household;
-    this.expenses = expenses;
+  FormController(ReturnYears years, FormStore forms, DocumentStore documents) {
+    this.years = years;
     this.forms = forms;
+    this.documents = documents;
   }
 
   @GetMapping("/returns/{returnId}/forms/{formId}")
@@ -107,7 +63,7 @@ class FormController {
       @PathVariable String formId,
       @RequestParam(defaultValue = "false") boolean saved,
       Model model) {
-    FormModule form = formOf(returnId, formId);
+    FormModule form = years.formOf(returnId, formId);
     fillForm(returnId, form, forms.answers(returnId, formId).values(), Map.of(), List.of(), model);
     model.addAttribute("saved", saved);
     return "form";
@@ -119,7 +75,7 @@ class FormController {
       @PathVariable String formId,
       @RequestParam Map<String, String> submitted,
       Model model) {
-    FormModule form = formOf(returnId, formId);
+    FormModule form = years.formOf(returnId, formId);
     Map<String, String> values = new LinkedHashMap<>();
     Map<String, String> errors = new LinkedHashMap<>();
     // The submitted names tell which list entries, such as employers, the page had.
@@ -159,8 +115,8 @@ class FormController {
       @PathVariable String formId,
       @RequestParam String field,
       @RequestParam(defaultValue = "") String value) {
-    FormModule form = formOf(returnId, formId);
-    Field target = form.field(field).orElseThrow(FormController::notFound);
+    FormModule form = years.formOf(returnId, formId);
+    Field target = form.field(field).orElseThrow(ReturnYears::notFound);
     String text = value.strip();
     if (!text.isEmpty()) {
       try {
@@ -173,46 +129,44 @@ class FormController {
     return ResponseEntity.ok(String.join("\n", form.check(forms.answers(returnId, formId))));
   }
 
-  @GetMapping("/returns/{returnId}/review")
-  String review(@PathVariable long returnId, Model model) {
-    TaxYear taxYear = taxYearOf(returnId);
-    YearPack pack = packOf(taxYear);
-    List<Expense> stored = expenses.expensesOf(returnId).stream().map(StoredExpense::expense).toList();
-    List<FormReview> reviews = new ArrayList<>();
-    for (FormModule form : Forms.of(taxYear)) {
-      if (!form.id().equals(FilingCheckForm.ID)) {
-        Answers answers = forms.answers(returnId, form.id());
-        reviews.add(
-            new FormReview(
-                form.title(), sections(form.review(answers, stored)), form.missing(answers)));
+  /**
+   * The dialog that checks the values of the fields from one certificate against the values that
+   * the app reads from it. The page sends the values in its fields. This saves nothing: the page
+   * saves the values after the user confirms them in the dialog.
+   */
+  @PostMapping("/returns/{returnId}/forms/{formId}/document-check")
+  String documentCheck(
+      @PathVariable long returnId,
+      @PathVariable String formId,
+      @RequestParam long document,
+      @RequestParam Map<String, String> submitted,
+      Model model) {
+    FormModule form = years.formOf(returnId, formId);
+    documents.find(returnId, document).orElseThrow(ReturnYears::notFound);
+    WageTaxCertificate certificate = years.definitionOf(returnId).certificate();
+    CertificateValues read = CertificatePdfReader.read(documents.content(document), certificate);
+    Answers interview = forms.answers(returnId, Interview.ID);
+    List<CheckRow> rows = new ArrayList<>();
+    for (Field field : form.fields(forms.answers(returnId, formId))) {
+      OptionalLong source = CertificateEvidence.certificateDocument(interview, field.id());
+      if (source.isPresent() && source.getAsLong() == document) {
+        // A value that the app did not read stays empty: the app never suggests a value of its own.
+        String certificateId = field.hintId();
+        String readValue = read.value(certificateId).orElse("");
+        String onPage = submitted.getOrDefault(field.id(), "").strip();
+        rows.add(
+            new CheckRow(
+                field.id(),
+                field.label(),
+                certificate.lineOf(certificateId).orElse("ohne Zeile"),
+                field.kind().name(),
+                readValue,
+                read.readText(certificateId),
+                onPage.isEmpty() ? readValue : onPage));
       }
     }
-    model.addAttribute("returnId", returnId);
-    model.addAttribute("tab", "review");
-    model.addAttribute("taxYear", taxYear.value());
-    model.addAttribute("forms", Forms.of(taxYear));
-    model.addAttribute("filing", filingOf(returnId, pack));
-    model.addAttribute("reviews", reviews);
-    model.addAttribute(
-        "estimate",
-        EstimateView.of(
-            WorkExpenseEstimate.of(pack, forms.answers(returnId, AnlageN.ID), stored), pack));
-    model.addAttribute("withoutReceipt", ExpenseSummary.of(stored).expensesWithoutEvidence());
-    model.addAttribute("withoutForm", withoutForm(stored));
-    return "review";
-  }
-
-  /** A cost that no form shows yet must stay visible, or its deduction is lost in silence. */
-  private static List<WithoutFormView> withoutForm(List<Expense> stored) {
-    return stored.stream()
-        .filter(expense -> !expense.purpose().topic().isWorkExpense())
-        .map(
-            expense ->
-                new WithoutFormView(
-                    expense.purpose().topic().label(),
-                    expense.purpose().description(),
-                    GermanFormats.format(expense.payment().amount())))
-        .toList();
+    model.addAttribute("rows", rows);
+    return "document-check :: dialog";
   }
 
   private void fillForm(
@@ -222,58 +176,46 @@ class FormController {
       Map<String, String> errors,
       List<String> formErrors,
       Model model) {
-    TaxYear taxYear = taxYearOf(returnId);
+    TaxYear taxYear = years.taxYearOf(returnId);
     model.addAttribute("returnId", returnId);
     model.addAttribute("tab", form.id());
     model.addAttribute("taxYear", taxYear.value());
     model.addAttribute("forms", Forms.of(taxYear));
+    model.addAttribute("linesKnown", years.definitionOf(returnId).linesKnown());
     model.addAttribute("form", form);
-    model.addAttribute("fieldGroups", fieldGroups(form.fields(new Answers(values))));
+    model.addAttribute("fieldGroups", fieldGroups(returnId, form.fields(new Answers(values))));
     model.addAttribute("values", values);
     model.addAttribute("errors", errors);
     model.addAttribute("formErrors", formErrors);
+    model.addAttribute("missing", form.missing(forms.answers(returnId, form.id())));
     if (form.id().equals(FilingCheckForm.ID) && errors.isEmpty()) {
-      model.addAttribute("filing", filingOf(returnId, packOf(taxYear)));
+      model.addAttribute(
+          "filing",
+          FilingView.of(
+              FilingCheck.of(
+                  ReturnYears.packOf(taxYear), forms.answers(returnId, FilingCheckForm.ID))));
     }
   }
 
-  private FilingView filingOf(long returnId, YearPack pack) {
-    return FilingView.of(FilingCheck.of(pack, forms.answers(returnId, FilingCheckForm.ID)));
-  }
-
-  private static List<SectionView> sections(List<ReviewLine> lines) {
-    Map<String, List<ReviewLine>> bySection = new LinkedHashMap<>();
-    for (ReviewLine line : lines) {
-      bySection.computeIfAbsent(line.section(), section -> new ArrayList<>()).add(line);
-    }
-    return bySection.entrySet().stream()
-        .map(entry -> new SectionView(entry.getKey(), entry.getValue()))
-        .toList();
-  }
-
-  private static List<FieldGroup> fieldGroups(List<Field> fields) {
+  private List<FieldGroup> fieldGroups(long returnId, List<Field> fields) {
+    Answers interview = forms.answers(returnId, Interview.ID);
     Map<String, List<Field>> bySection = new LinkedHashMap<>();
     for (Field field : fields) {
       bySection.computeIfAbsent(field.section(), section -> new ArrayList<>()).add(field);
     }
     return bySection.entrySet().stream()
-        .map(entry -> new FieldGroup(entry.getKey(), entry.getValue()))
+        .map(
+            entry -> {
+              OptionalLong document =
+                  CertificateEvidence.certificateDocument(interview, entry.getValue().getFirst().id());
+              return document.isPresent()
+                  ? new FieldGroup(
+                      entry.getKey(),
+                      entry.getValue(),
+                      document.getAsLong(),
+                      "/returns/" + returnId + "/documents/" + document.getAsLong())
+                  : new FieldGroup(entry.getKey(), entry.getValue(), null, null);
+            })
         .toList();
-  }
-
-  private FormModule formOf(long returnId, String formId) {
-    return Forms.find(taxYearOf(returnId), formId).orElseThrow(FormController::notFound);
-  }
-
-  private YearPack packOf(TaxYear taxYear) {
-    return YearPack.of(taxYear).orElseThrow(FormController::notFound);
-  }
-
-  private TaxYear taxYearOf(long returnId) {
-    return household.taxYearOf(returnId).orElseThrow(FormController::notFound);
-  }
-
-  private static ResponseStatusException notFound() {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND);
   }
 }

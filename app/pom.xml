@@ -7,7 +7,7 @@
   <parent>
     <groupId>io.github.colla69.makemytaxes</groupId>
     <artifactId>makemytaxes</artifactId>
-    <version>0.1.0</version>
+    <version>1.0.0</version>
   </parent>
 
   <artifactId>app</artifactId>
@@ -38,6 +38,12 @@
       <groupId>io.github.willena</groupId>
       <artifactId>sqlite-jdbc</artifactId>
       <version>${sqlite-jdbc-crypt.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>${pdfbox.version}</version>
     </dependency>
 
     <dependency>

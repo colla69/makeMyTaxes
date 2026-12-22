@@ -6,6 +6,9 @@
     <title>makeMyTaxes</title>
     <link rel="stylesheet" th:href="@{/app.css}">
     <script th:src="@{/fields.js}" defer></script>
+    <script th:src="@{/dialog.js}" defer></script>
+    <script th:src="@{/receipt-check.js}" defer></script>
+    <script th:src="@{/expense-form.js}" defer></script>
     <script th:src="@{/webjars/htmx.org/2.0.11/dist/htmx.min.js}" defer></script>
   </head>
   <body>
@@ -13,21 +16,88 @@
     <main class="panel">
 
     <div id="panel" th:fragment="panel">
-      <h1 th:text="'Steuererklärung ' + ${taxYear}">Steuererklärung</h1>
+      <h1>Ausgaben</h1>
 
       <form id="expense-form"
-            class="fields"
             method="post"
+            enctype="multipart/form-data"
+            hx-encoding="multipart/form-data"
             th:action="@{/returns/{id}/expenses(id=${returnId})}"
             th:attr="hx-post=@{/returns/{id}/expenses(id=${returnId})}"
             hx-target="#panel"
             hx-swap="outerHTML">
         <p class="error" th:if="${error}" th:text="${error}">Fehler</p>
-        <div th:replace="~{fields :: field(name='paidOn', label='Datum', hint=#{hint.expense.paidOn}, value=${form.paidOn}, placeholder='TT.MM.JJJJ', required=true, kind='DATE')}"></div>
-        <div th:replace="~{fields :: field(name='amount', label='Betrag (EUR)', hint=#{hint.expense.amount}, value=${form.amount}, placeholder='1.234,56', required=true, autofocus=true, kind='MONEY')}"></div>
-        <div th:replace="~{fields :: field(name='topic', label='Kategorie', hint=#{hint.expense.topic}, value=${form.topic?.name}, options=${topics})}"></div>
-        <div th:replace="~{fields :: field(name='description', label='Beschreibung', hint=#{hint.expense.description}, value=${form.description}, required=true)}"></div>
-        <div th:replace="~{fields :: field(name='receipt', label='Beleg', hint=#{hint.expense.receipt}, value=${form.receipt}, placeholder='Dateiname oder Ordner')}"></div>
+        <fieldset class="fields">
+          <legend>Beleg</legend>
+          <!-- A chosen file goes to the assistant at once. The answer is a modal dialog with the receipt
+               and the read fields, which receipt-check.js sets up. Clearing the file sends nothing. -->
+          <div id="receipt-file" class="contents"
+               th:attr="hx-post=@{/returns/{id}/expenses/read(id=${returnId})}"
+               hx-trigger="change[target.files.length > 0]"
+               hx-target="#receipt-check"
+               hx-swap="outerHTML"
+               hx-indicator="#reading">
+            <div th:replace="~{fields :: field(name='file', label='Neue Datei', hint=#{hint.expense.file}, help='PDF, JPEG oder PNG, höchstens 20 MB. Wenn der Assistent an ist, liest er den Beleg und füllt die Felder aus.', type='file', accept='application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png')}"></div>
+          </div>
+          <div id="read-error" class="contents" th:fragment="read-error">
+            <p class="error" th:if="${readError}" th:text="${readError}">Fehler</p>
+          </div>
+          <!-- The block holds the condition, because th:replace runs before th:unless on one element. -->
+          <th:block th:unless="${#lists.isEmpty(documentOptions)}">
+            <div th:replace="~{fields :: field(name='documentId', label='Dokument', hint=#{hint.expense.document}, value=${form.documentId?.toString()}, options=${documentOptions}, blankOption=true)}"></div>
+          </th:block>
+          <div th:replace="~{fields :: field(name='receipt', label='Beleg', hint=#{hint.expense.receipt}, value=${form.receipt}, placeholder='Dateiname oder Ordner')}"></div>
+          <div th:replace="~{fields :: field(name='statedBasis', label='Grundlage', hint=#{hint.expense.statedBasis}, help='Nur wenn es keinen Beleg geben kann, zum Beispiel eine Zahl von Tagen oder eine Entfernung.', value=${form.statedBasis})}"></div>
+          <p id="reading" class="htmx-indicator">Der Assistent liest den Beleg …</p>
+        </fieldset>
+        <fieldset class="fields">
+          <legend>Ausgabe</legend>
+          <!-- While the receipt check is open, receipt-check.js turns these fields off, so that the form
+               sends the fields of the dialog. -->
+          <div id="expense-fields" class="contents">
+            <th:block th:replace="~{expense-fields :: expense-fields(checking=false)}"></th:block>
+          </div>
+          <!-- The server always renders the refund, so that it works without JavaScript. expense-form.js
+               hides and disables it for any topic but Krankheitskosten. A disabled fieldset sends nothing. -->
+          <fieldset id="refund" class="contents" data-topic="MEDICAL">
+            <div th:replace="~{fields :: field(name='refunded', label='Davon erstattet (EUR)', hint=#{hint.expense.refunded}, help='Nur bei Krankheitskosten: der Betrag, den Krankenkasse oder Versicherung erstattet hat. Auch eine spätere Erstattung, mit der Sie in diesem Jahr schon rechnen konnten (H 33.1-33.4 EStH, Ersatz von dritter Seite).', value=${form.refunded}, placeholder='1.234,56', kind='MONEY')}"></div>
+          </fieldset>
+        </fieldset>
+        <div id="receipt-check" class="contents" th:fragment="receipt-check">
+          <!-- dialog.js opens this dialog. It is inside the form, so "Speichern" saves the expense
+               with the chosen file through the normal save. -->
+          <dialog th:if="${checkReceipt}" class="receipt-check" data-show-modal data-receipt-check
+                  aria-labelledby="receipt-check-title">
+            <button type="button" class="close" data-close-dialog aria-label="Schließen">×</button>
+            <h2 id="receipt-check-title">Beleg prüfen</h2>
+            <th:block th:if="${readProblem == 'off'}">
+              <p id="read-off" class="warning">Die App kann den Beleg nicht automatisch lesen, weil
+                der Assistent für diese Person aus oder nicht eingerichtet ist. Sie können den
+                Assistenten für diese Person einschalten.
+                <a th:if="${personId}" th:href="@{/persons/{id}(id=${personId})} + '#assistant'">Zur Einstellung des Assistenten</a></p>
+              <p class="help">Sie können die Felder auch von Hand ausfüllen.</p>
+            </th:block>
+            <p id="read-failed" class="warning" th:if="${readProblem == 'failed'}">Der Assistent
+              konnte den Beleg nicht lesen. Bitte füllen Sie die Felder von Hand aus.</p>
+            <!-- The server swaps only this box if it refuses the save, so the dialog keeps the values
+                 and the file. receipt-check.js puts the error beside the field it names. -->
+            <input type="hidden" name="fromReceiptCheck" value="true">
+            <div id="receipt-check-error" class="contents" th:fragment="receipt-check-error">
+              <p class="error" th:if="${checkError}" th:data-field="${checkErrorField}"
+                 th:text="${checkError}">Fehler</p>
+            </div>
+            <div class="receipt-check-body">
+              <div class="receipt-preview"></div>
+              <div class="fields">
+                <th:block th:replace="~{expense-fields :: expense-fields(checking=true)}"></th:block>
+              </div>
+            </div>
+            <p class="form-buttons">
+              <button>Speichern</button>
+              <button type="button" data-close-dialog>Abbrechen</button>
+            </p>
+          </dialog>
+        </div>
         <p class="form-buttons">
           <button>Ausgabe hinzufügen</button>
           <button type="button" data-clear-form>Alle Felder leeren</button>
@@ -46,15 +116,24 @@
       <h2>Ausgaben</h2>
       <table id="expenses">
         <thead>
-          <tr><th>Datum</th><th>Betrag</th><th>Kategorie</th><th>Beschreibung</th><th>Beleg</th><th></th></tr>
+          <tr><th>Datum</th><th>Betrag</th><th>Erstattet</th><th>Kategorie</th><th>Beschreibung</th><th>Beleg</th><th></th></tr>
         </thead>
         <tbody>
           <tr th:each="row : ${rows}">
             <td th:text="${row.paidOn}">01.01.2022</td>
             <td class="amount" th:text="${row.amount}">0,00</td>
+            <td class="amount" th:text="${row.refunded}"></td>
             <td th:text="${row.topic}">Kategorie</td>
             <td th:text="${row.description}">Beschreibung</td>
-            <td th:text="${row.receipt}">Beleg</td>
+            <td>
+              <span th:unless="${#strings.isEmpty(row.receipt)}" th:text="${row.receipt}">Hinweis</span>
+              <a th:if="${row.documentId != null}"
+                 th:href="@{/returns/{r}/documents/{d}(r=${returnId},d=${row.documentId})}"
+                 target="_blank" rel="noopener"
+                 th:text="${row.documentName}">datei.pdf</a>
+              <span th:unless="${#strings.isEmpty(row.statedBasis)}" th:text="'Grundlage: ' + ${row.statedBasis}">Grundlage</span>
+              <span class="warning" th:if="${row.evidenceMissing()}">Beleg fehlt</span>
+            </td>
             <td>
               <!-- novalidate: htmx would stop the delete if the entry in progress is incomplete. -->
               <form method="post"

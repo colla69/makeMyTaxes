@@ -3,6 +3,8 @@ package io.github.colla69.makemytaxes.core.form;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.colla69.makemytaxes.core.TaxYear;
+import io.github.colla69.makemytaxes.core.document.DocumentRef;
+import io.github.colla69.makemytaxes.core.expense.Evidence;
 import io.github.colla69.makemytaxes.core.expense.Expense;
 import io.github.colla69.makemytaxes.core.expense.ExpenseTopic;
 import io.github.colla69.makemytaxes.core.expense.Money;
@@ -17,7 +19,26 @@ import org.junit.jupiter.api.Test;
 
 class AnlageNTest {
 
-  private final AnlageN form = new AnlageN(YearPack.of(new TaxYear(2022)).orElseThrow());
+  private final AnlageN form =
+      (AnlageN) Forms.find(new TaxYear(2022), AnlageN.ID).orElseThrow();
+
+  @Test
+  void reviewWithoutLinesKeepsTheOrderOfTheFormAndPutsTheExpensesLast() {
+    AnlageN form2026 = (AnlageN) Forms.find(new TaxYear(2026), AnlageN.ID).orElseThrow();
+    var answers = new Answers(Map.of("grossWage", "1.000,00", "homeOfficeDays", "10"));
+    var laptop =
+        new Expense(
+            new Payment(LocalDate.of(2026, 2, 3), Money.ofCents(123_45)),
+            new Purpose(ExpenseTopic.WORK_EQUIPMENT, "Made-up laptop"),
+            "made-up-folder");
+
+    List<ReviewLine> lines = form2026.review(answers, List.of(laptop));
+
+    assertThat(lines).extracting(ReviewLine::line).containsOnly("");
+    assertThat(lines)
+        .extracting(ReviewLine::value)
+        .containsExactly("1.000,00", "10", "123,45", "123,45");
+  }
 
   @Test
   void reviewFollowsTheLinesOfTheFormAndNamesTheEvidence() {
@@ -26,14 +47,26 @@ class AnlageNTest {
         new Expense(
             new Payment(LocalDate.of(2022, 2, 3), Money.ofCents(123_45)),
             new Purpose(ExpenseTopic.WORK_EQUIPMENT, "Made-up laptop"),
-            "made-up.pdf");
+            new Evidence("", new DocumentRef(7, "made-up.pdf"), ""));
 
     List<ReviewLine> lines = form.review(answers, List.of(laptop));
 
     assertThat(lines).extracting(ReviewLine::line).containsExactly("6", "42", "42", "45");
     assertThat(lines.get(1).value()).isEqualTo("123,45");
-    assertThat(lines.get(1).evidence()).isEqualTo("Bezahlt am 03.02.2022, Beleg: made-up.pdf");
+    assertThat(lines.get(1).label()).isEqualTo("Made-up laptop, bezahlt am 03.02.2022");
+    assertThat(lines.get(1).source())
+        .isEqualTo(new Source.FromDocument(new DocumentRef(7, "made-up.pdf")));
+    assertThat(lines.get(1).source().label()).isEqualTo("Beleg: made-up.pdf");
     assertThat(lines.get(2).label()).isEqualTo("Aufwendungen für Arbeitsmittel: Summe");
+    assertThat(lines.get(2).source()).isEqualTo(new Source.Sum());
+  }
+
+  @Test
+  void aValueOfTheFormNamesItsFieldAsTheSource() {
+    var answers = new Answers(Map.of("grossWage", "1.000,00"));
+
+    assertThat(form.review(answers, List.of()).getFirst().source())
+        .isEqualTo(new Source.Answer("grossWage"));
   }
 
   @Test
@@ -44,8 +77,32 @@ class AnlageNTest {
             new Purpose(ExpenseTopic.WORK_OTHER, "Made-up fee"),
             "");
 
-    assertThat(form.review(new Answers(Map.of()), List.of(cable)).get(0).evidence())
-        .isEqualTo("Bezahlt am 03.02.2022, ohne Beleg");
+    assertThat(form.review(new Answers(Map.of()), List.of(cable)).get(0).source().label())
+        .isEqualTo("Beleg fehlt");
+  }
+
+  @Test
+  void anOldReceiptNoteStaysVisibleButIsNotADocument() {
+    var cable =
+        new Expense(
+            new Payment(LocalDate.of(2022, 2, 3), Money.ofCents(10_00)),
+            new Purpose(ExpenseTopic.WORK_OTHER, "Made-up fee"),
+            "made-up-folder");
+
+    assertThat(form.review(new Answers(Map.of()), List.of(cable)).get(0).source().label())
+        .isEqualTo("Hinweis: made-up-folder, Beleg fehlt");
+  }
+
+  @Test
+  void aStatedBasisIsNamedAsTheEvidence() {
+    var fee =
+        new Expense(
+            new Payment(LocalDate.of(2022, 2, 3), Money.ofCents(10_00)),
+            new Purpose(ExpenseTopic.WORK_OTHER, "Made-up fee"),
+            new Evidence("", null, "Made-up 12 days"));
+
+    assertThat(form.review(new Answers(Map.of()), List.of(fee)).get(0).source().label())
+        .isEqualTo("Grundlage: Made-up 12 days");
   }
 
   @Test
@@ -119,16 +176,16 @@ class AnlageNTest {
   }
 
   @Test
-  void eachLabelOfTheCertificateNamesItsNumber() {
+  void eachLabelOfTheCertificateNamesItsLine() {
     assertThat(form.field("employer3-grossWage"))
         .hasValueSatisfying(
             field -> {
-              assertThat(field.label()).startsWith("Nr. 3 ");
+              assertThat(field.label()).startsWith("Zeile 3 ");
               assertThat(field.section()).isEqualTo("Arbeitgeber 3");
               assertThat(field.hintId()).isEqualTo("grossWage");
             });
-    assertThat(form.field("wageTax").orElseThrow().label()).startsWith("Nr. 4 ");
-    assertThat(form.field("employedFrom").orElseThrow().label()).startsWith("Nr. 1 ");
+    assertThat(form.field("wageTax").orElseThrow().label()).startsWith("Zeile 4 ");
+    assertThat(form.field("employedFrom").orElseThrow().label()).startsWith("Zeile 1 ");
   }
 
   @Test

@@ -71,11 +71,22 @@ expect_staged 1 "a PDF fails" receipt.pdf "not really a pdf"
 expect_staged 1 "a database fails" data.db "not really a database"
 expect_staged 0 "a fixture PDF passes" app/src/test/resources/fixtures/made-up.pdf "made up"
 
+mkdir -p scripts
+printf 'approved form\n' | sha256sum | sed 's/ -$/ law\/forms\/form.pdf/' >scripts/privacy-scan-approved.sha256
+expect_staged 0 "a PDF with an approved hash passes" law/forms/form.pdf "approved form"
+expect_staged 0 "an approved PDF passes under another name" other/name.pdf "approved form"
+expect_staged 1 "a PDF with another hash fails beside an approved one" law/forms/real.pdf "a real document"
+rm -rf scripts
+expect_staged 1 "a PDF fails when the approved list is missing" law/forms/form.pdf "approved form"
+
 export PRIVATE_TERMS="$PRIVATE_TERM"
 expect_staged 1 "a private term fails" a.md "Name: $PRIVATE_TERM"
 expect_staged 1 "a private term in another case fails" a.md "Name: ${PRIVATE_TERM^^}"
 expect_staged 1 "a private term cannot be allowed" a.md "$PRIVATE_TERM privacy-scan:allow"
 expect_staged 1 "a private term in a file name fails" "$PRIVATE_TERM.md" "nothing"
+expect_staged 0 "a private term in the license passes" LICENSE "Copyright (c) 2026 $PRIVATE_TERM"
+expect_staged 1 "a private term in a license in a subfolder fails" docs/LICENSE "Copyright $PRIVATE_TERM"
+expect_staged 1 "a tax ID in the license fails" LICENSE "ID: $VALID_TAX_ID"
 
 stage a.md "Name: $PRIVATE_TERM"
 expect 1 "a private term fails again" --staged
@@ -91,6 +102,20 @@ rm -f a.md
 export PRIVATE_TERMS=$'\n# only a comment\n'
 expect_staged 0 "blank lines in the private terms match nothing" a.md "An ordinary line."
 unset PRIVATE_TERMS
+
+# A worktree has no .privacy folder of its own, so the scan reads the terms of the main checkout.
+mkdir -p .privacy
+printf '%s\n' "$PRIVATE_TERM" >.privacy/terms.txt
+git commit -q --no-verify --allow-empty -m "Start the history"
+git worktree add -q "$repo-worktree"
+(
+  cd "$repo-worktree" || exit 1
+  stage a.md "Name: $PRIVATE_TERM"
+  expect 1 "a private term fails in a worktree" --staged
+  exit "$failures"
+) || failures=$((failures + $?))
+git worktree remove --force "$repo-worktree"
+rm -rf .privacy
 
 printf 'Fix for %s\n' "$VALID_TAX_ID" >message.txt
 expect 1 "a commit message with a tax ID fails" --message message.txt

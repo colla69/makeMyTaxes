@@ -13,7 +13,9 @@ public enum Kind {
   IBAN,
   YES_NO_UNSURE,
   COMMUTE_TRANSPORT,
-  PAYMENT;
+  PAYMENT,
+  YES_NO,
+  CHILD_RELATION;
 
   public record Option(String value, String label) {}
 
@@ -37,6 +39,13 @@ public enum Kind {
           List.of(
               new Option(TRANSFER, "Zahlung auf das Konto des Leistenden"),
               new Option(CASH, "Bar oder anders"));
+      case YES_NO -> List.of(new Option(YES, "Ja"), new Option(NO, "Nein"));
+      // The keys of Anlage Kind 2025, line 10.
+      case CHILD_RELATION ->
+          List.of(
+              new Option("1", "1 = leibliches Kind oder Adoptivkind"),
+              new Option("2", "2 = Pflegekind"),
+              new Option("3", "3 = Enkelkind oder Stiefkind"));
       default -> List.of();
     };
   }
@@ -69,7 +78,7 @@ public enum Kind {
               "Diese IBAN ist ungültig. Prüfen Sie die Buchstaben, die Ziffern und die Prüfziffern.");
         }
       }
-      case YES_NO_UNSURE, COMMUTE_TRANSPORT, PAYMENT -> {
+      case YES_NO_UNSURE, COMMUTE_TRANSPORT, PAYMENT, YES_NO, CHILD_RELATION -> {
         if (options().stream().noneMatch(option -> option.value().equals(value))) {
           throw new IllegalArgumentException("Wählen Sie eine der Möglichkeiten.");
         }

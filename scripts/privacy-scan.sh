@@ -7,7 +7,12 @@
 #   privacy-scan.sh --history         every file and message in every commit (CI)
 #
 # Private terms come from .privacy/terms.txt, or from the variable PRIVATE_TERMS. They are the things
-# a pattern cannot know, such as real names and addresses.
+# a pattern cannot know, such as real names and addresses. In a worktree without its own
+# .privacy/terms.txt, the scan reads the file of the main checkout.
+#
+# A file of a blocked type passes only in the fixtures folder, or when its SHA-256 is in
+# scripts/privacy-scan-approved.sha256. The list holds published official documents, such as blank
+# tax forms. A hash matches one exact file, so a real document cannot pass by its name or folder.
 #
 # A finding names the file, the line and the rule, and never the value. CI logs can be public.
 set -euo pipefail
@@ -20,8 +25,11 @@ IBAN_CANDIDATE='(?<![A-Za-z0-9])[A-Za-z]{2}[0-9]{2}( ?[A-Za-z0-9]{4}){2,7}( ?[A-
 # A dot or comma after the number ends a sentence, unless a digit follows it.
 TAX_ID_CANDIDATE='(?<![0-9A-Za-z.,/-])[1-9][0-9]( ?[0-9]{3}){3}(?![0-9A-Za-z/-]|[.,][0-9])'
 ALLOW_MARKER='privacy-scan:allow'
+# The license names the copyright holder, so the private terms do not apply to it. The other checks do.
+NAMED_HOLDER_FILES='^LICENSE$'
 
 root=$(git rev-parse --show-toplevel)
+APPROVED_LIST="$root/scripts/privacy-scan-approved.sha256"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 findings=0
@@ -33,8 +41,13 @@ report() { # location, rule
 
 load_private_terms() {
   : >"$work/terms"
-  if [[ -f "$root/.privacy/terms.txt" ]]; then
-    cat "$root/.privacy/terms.txt" >>"$work/terms"
+  local main_root terms_file=$root/.privacy/terms.txt
+  main_root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+  if [[ ! -f "$terms_file" ]]; then
+    terms_file=$main_root/.privacy/terms.txt
+  fi
+  if [[ -f "$terms_file" ]]; then
+    cat "$terms_file" >>"$work/terms"
   fi
   printf '%s\n' "${PRIVATE_TERMS:-}" >>"$work/terms"
   # A blank line would match every line, so blank lines and comments must go.
@@ -114,18 +127,25 @@ check_private_terms() { # location, file
   done < <(grep -naiF -f "$work/terms.clean" "$2" || true)
 }
 
-check_content() { # location, file
+check_content() { # location, file, path in the repository (none for a commit message)
   # A Latin-1 file is invalid UTF-8, and -P refuses it, so the pattern checks read bytes.
   is_binary "$2" && return 0
   LC_ALL=C check_ibans "$1" "$2"
   check_pattern "$1" "$2" "$TAX_NUMBER" "looks like a tax number (Steuernummer)"
   LC_ALL=C check_tax_ids "$1" "$2"
-  check_private_terms "$1" "$2"
+  [[ ${3:-} =~ $NAMED_HOLDER_FILES ]] || check_private_terms "$1" "$2"
 }
 
-check_path() { # path
-  if [[ $1 =~ $BLOCKED_FILES ]] && ! [[ $1 =~ $FIXTURES ]]; then
-    report "$1" "this file type can hold real data, and only src/test/resources/fixtures/ can have it"
+is_approved() { # file
+  [[ -f "$APPROVED_LIST" ]] || return 1
+  local hash
+  hash=$(sha256sum "$1" | cut -d ' ' -f 1)
+  grep -qE "^$hash( |$)" "$APPROVED_LIST"
+}
+
+check_path() { # path, file
+  if [[ $1 =~ $BLOCKED_FILES ]] && ! [[ $1 =~ $FIXTURES ]] && ! is_approved "$2"; then
+    report "$1" "this file type can hold real data, and only src/test/resources/fixtures/ or an approved hash can have it"
   fi
   if [[ -s "$work/terms.clean" ]] && grep -qiF -f "$work/terms.clean" <<<"$1"; then
     report "$1" "the file name matches a private term"
@@ -135,9 +155,9 @@ check_path() { # path
 scan_staged() {
   local path
   while IFS= read -r -d '' path; do
-    check_path "$path"
     git show ":$path" >"$work/blob"
-    check_content "$path" "$work/blob"
+    check_path "$path" "$work/blob"
+    check_content "$path" "$work/blob" "$path"
   done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 }
 
@@ -145,8 +165,8 @@ scan_tracked() {
   local path
   while IFS= read -r -d '' path; do
     [[ -f "$root/$path" ]] || continue
-    check_path "$path"
-    check_content "$path" "$root/$path"
+    check_path "$path" "$root/$path"
+    check_content "$path" "$root/$path" "$path"
   done < <(git ls-files -z)
 }
 
@@ -155,9 +175,9 @@ scan_history() {
   while read -r blob path; do
     [[ -n "$path" ]] || continue
     [[ $(git cat-file -t "$blob") == blob ]] || continue
-    check_path "$path"
     git cat-file blob "$blob" >"$work/blob"
-    check_content "$path (blob ${blob:0:8})" "$work/blob"
+    check_path "$path" "$work/blob"
+    check_content "$path (blob ${blob:0:8})" "$work/blob" "$path"
   done < <(git rev-list --all --objects)
 
   local commit

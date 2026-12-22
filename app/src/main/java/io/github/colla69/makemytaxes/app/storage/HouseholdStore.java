@@ -49,6 +49,19 @@ public class HouseholdStore {
     jdbc.sql("update person set name = ? where id = ?").params(name, personId).update();
   }
 
+  /** True if the person turned the assistant on. A person that does not exist has it off. */
+  public boolean assistantOn(long personId) {
+    return jdbc.sql("select assistant_on from person where id = ?")
+        .param(personId)
+        .query(Boolean.class)
+        .optional()
+        .orElse(false);
+  }
+
+  public void switchAssistant(long personId, boolean on) {
+    jdbc.sql("update person set assistant_on = ? where id = ?").params(on, personId).update();
+  }
+
   /** The personal details, such as the address. They hold for every year of the person. */
   public Answers detailsOf(long personId) {
     Map<String, String> values = new LinkedHashMap<>();
@@ -121,11 +134,18 @@ public class HouseholdStore {
         > 0;
   }
 
-  /** Adding a year twice keeps the existing return and its expenses. */
-  public void addReturn(long personId, TaxYear taxYear) {
+  /**
+   * Returns the id of the person's return for the year, and creates the return first if it does
+   * not exist. Adding a year twice keeps the existing return and its expenses.
+   */
+  public long addReturn(long personId, TaxYear taxYear) {
     jdbc.sql("insert or ignore into tax_return(person_id, tax_year) values (?, ?)")
         .params(personId, taxYear.value())
         .update();
+    return jdbc.sql("select id from tax_return where person_id = ? and tax_year = ?")
+        .params(personId, taxYear.value())
+        .query(Long.class)
+        .single();
   }
 
   public Optional<Long> personOf(long returnId) {
